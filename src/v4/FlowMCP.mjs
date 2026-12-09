@@ -94,9 +94,9 @@ class FlowMCP {
     }
 
 
-    static async executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef } ) {
+    static async executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef, libraries } ) {
         const result = await Pipeline
-            .executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef } )
+            .executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef, libraries } )
 
         return result
     }

@@ -323,9 +323,9 @@ class Pipeline {
     }
 
 
-    static async executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef } ) {
+    static async executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef, libraries } ) {
         const { struct } = await ResourceExecutor
-            .execute( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef } )
+            .execute( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef, libraries } )
 
         return { struct }
     }

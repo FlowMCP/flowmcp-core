@@ -13,6 +13,7 @@ import Database from 'better-sqlite3'
 import { existsSync, copyFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { ResourceDuckDbManager } from './ResourceDuckDbManager.mjs'
 
 
 class ResourceDatabaseManager {
@@ -38,14 +39,14 @@ class ResourceDatabaseManager {
 
         const entries = Object.entries( resources === undefined || resources === null ? {} : resources )
 
-        const allowedSources = [ 'sqlite', 'markdown', 'http' ]
+        const allowedSources = [ 'sqlite', 'markdown', 'http', 'duckdb' ]
 
         entries
             .forEach( ( [ resourceName, resourceDef ] ) => {
                 const { source } = resourceDef
 
                 if( !allowedSources.includes( source ) ) {
-                    messages.push( `RES001: Resource "${resourceName}": source must be one of 'sqlite', 'markdown', or 'http', got "${source}"` )
+                    messages.push( `RES001: Resource "${resourceName}": source must be one of 'sqlite', 'markdown', 'http', or 'duckdb', got "${source}"` )
 
                     return
                 }
@@ -57,6 +58,18 @@ class ResourceDatabaseManager {
                         schemaRef,
                         messages
                     } )
+
+                    return
+                }
+
+                if( source === 'duckdb' ) {
+                    // DuckDB opens lazily on the first query (async driver handed in by the
+                    // caller); here only the file is checked so a missing DB is reported early.
+                    const { error } = ResourceDuckDbManager.checkFile( { database: resourceDef['database'] } )
+
+                    if( error !== null ) {
+                        messages.push( `Resource "${resourceName}": ${error}` )
+                    }
 
                     return
                 }

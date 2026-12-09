@@ -28,6 +28,7 @@ export { CatalogIndex } from './task/CatalogIndex.mjs'
 
 // Phase 4 — Resource handling
 export { ResourceDatabaseManager } from './task/ResourceDatabaseManager.mjs'
+export { ResourceDuckDbManager } from './task/ResourceDuckDbManager.mjs'
 
 // Memo 152 / PRD-006 — modules moved from the v2 tree into the v4-only core
 export { SecurityScanner } from './task/SecurityScanner.mjs'

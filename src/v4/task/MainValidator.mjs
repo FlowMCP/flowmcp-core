@@ -378,8 +378,9 @@ class MainValidator {
             return
         }
 
-        if( source === 'sqlite' ) {
-            MainValidator.#validateSqliteResource( { resource, prefix, messages } )
+        if( source === 'sqlite' || source === 'duckdb' ) {
+            const extension = source === 'duckdb' ? '.duckdb' : '.db'
+            MainValidator.#validateSqliteResource( { resource, prefix, messages, extension } )
 
             return
         }
@@ -390,7 +391,7 @@ class MainValidator {
             return
         }
 
-        messages.push( `${prefix}.source: Must be "sqlite", "markdown", or "http", got "${source}"` )
+        messages.push( `${prefix}.source: Must be "sqlite", "markdown", "http", or "duckdb", got "${source}"` )
     }
 
 
@@ -424,13 +425,13 @@ class MainValidator {
     }
 
 
-    static #validateSqliteResource( { resource, prefix, messages } ) {
+    static #validateSqliteResource( { resource, prefix, messages, extension } ) {
         if( resource[ 'database' ] === undefined || resource[ 'database' ] === null ) {
             messages.push( `${prefix}.database: Missing required field` )
         } else if( typeof resource[ 'database' ] !== 'string' ) {
             messages.push( `${prefix}.database: Must be type "string"` )
-        } else if( !resource[ 'database' ].endsWith( '.db' ) ) {
-            messages.push( `${prefix}.database: Must end with ".db", got "${resource[ 'database' ]}"` )
+        } else if( !resource[ 'database' ].endsWith( extension ) ) {
+            messages.push( `${prefix}.database: Must end with "${extension}", got "${resource[ 'database' ]}"` )
         }
 
         MainValidator.#validateResourceQueryCount( { queries: resource[ 'queries' ], prefix, messages } )

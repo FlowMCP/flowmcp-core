@@ -10,7 +10,7 @@
  */
 
 class ResourceValidator {
-    static #VALID_SOURCES = [ 'sqlite', 'markdown', 'http' ]
+    static #VALID_SOURCES = [ 'sqlite', 'markdown', 'http', 'duckdb' ]
     static #VALID_ORIGINS = [ 'inline', 'project', 'global' ]
 
 
@@ -74,7 +74,7 @@ class ResourceValidator {
         }
 
         if( !ResourceValidator.#VALID_SOURCES.includes( source ) ) {
-            messages.push( `${prefix}.source: Must be "sqlite", "markdown", or "http", got "${source}"` )
+            messages.push( `${prefix}.source: Must be "sqlite", "markdown", "http", or "duckdb", got "${source}"` )
         }
 
         if( source === 'markdown' ) {
@@ -89,7 +89,8 @@ class ResourceValidator {
             return
         }
 
-        ResourceValidator.#validateSqliteResource( { resource, prefix, messages } )
+        const extension = source === 'duckdb' ? '.duckdb' : '.db'
+        ResourceValidator.#validateSqliteResource( { resource, prefix, messages, extension } )
     }
 
 
@@ -141,7 +142,7 @@ class ResourceValidator {
     }
 
 
-    static #validateSqliteResource( { resource, prefix, messages } ) {
+    static #validateSqliteResource( { resource, prefix, messages, extension } ) {
         if( resource['description'] === undefined || resource['description'] === null ) {
             messages.push( `${prefix}.description: Missing required field` )
         } else if( typeof resource['description'] !== 'string' || resource['description'].trim() === '' ) {
@@ -160,8 +161,8 @@ class ResourceValidator {
             messages.push( `${prefix}.database: Missing required field` )
         } else if( typeof resource['database'] !== 'string' ) {
             messages.push( `${prefix}.database: Must be type "string"` )
-        } else if( !resource['database'].endsWith( '.db' ) ) {
-            messages.push( `${prefix}.database: Must end with ".db", got "${resource['database']}"` )
+        } else if( !resource['database'].endsWith( extension ) ) {
+            messages.push( `${prefix}.database: Must end with "${extension}", got "${resource['database']}"` )
         }
 
         ResourceValidator.#validateQueries( { queries: resource['queries'], prefix, messages } )
