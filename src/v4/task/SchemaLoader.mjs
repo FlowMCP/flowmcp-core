@@ -10,6 +10,7 @@
  */
 
 import { pathToFileURL } from 'node:url'
+import { DeepFreeze } from './DeepFreeze.mjs'
 
 
 class SchemaLoader {
@@ -20,6 +21,7 @@ class SchemaLoader {
         const fileUrl = bustCache ? `${baseUrl}?t=${Date.now()}-${Math.random()}` : baseUrl
         const module = await import( fileUrl )
         const main = module['main'] || null
+        DeepFreeze.freeze( { value: main } )
         const handlersFn = module['handlers'] || null
         const schema = module['schema'] || null
         const hasHandlers = typeof handlersFn === 'function'

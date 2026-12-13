@@ -86,9 +86,9 @@ class FlowMCP {
     }
 
 
-    static createHandlers( { handlersFn, sharedLists, libraries, routeNames, resources } ) {
+    static createHandlers( { handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder } ) {
         const { handlerMap, resourceHandlerMap } = HandlerFactory
-            .create( { handlersFn, sharedLists, libraries, routeNames, resources } )
+            .create( { handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder } )
 
         return { handlerMap, resourceHandlerMap }
     }

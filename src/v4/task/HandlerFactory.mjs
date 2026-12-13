@@ -9,10 +9,17 @@
  * For more information, see LICENSE.md and DISCLAIMER.md in the repo root.
  */
 
+import { DeepFreeze } from './DeepFreeze.mjs'
+import { EnvironmentManager } from './EnvironmentManager.mjs'
+
+
 class HandlerFactory {
-    static create( { handlersFn, sharedLists, libraries, routeNames, resources } ) {
+    static create( { handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder } ) {
+        DeepFreeze.freeze( { value: main } )
+        const { environmentManager } = EnvironmentManager
+            .create( { schema: main, sharedLists, libraries, resourcesFolder } )
         const raw = handlersFn
-            ? handlersFn( { sharedLists, libraries } )
+            ? handlersFn( { sharedLists, libraries, environmentManager } )
             : {}
 
         if( typeof raw !== 'object' || raw === null || Array.isArray( raw ) ) {

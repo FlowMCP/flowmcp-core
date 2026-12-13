@@ -24,6 +24,16 @@ describe( 'SchemaLoader', () => {
         } )
 
 
+        test( 'deep-freezes the loaded main', async () => {
+            const filePath = join( fixturesDir, 'valid-minimal.mjs' )
+            const { main } = await SchemaLoader
+                .load( { filePath } )
+
+            expect( Object.isFrozen( main ) ).toBe( true )
+            expect( () => { main['namespace'] = 'changed' } ).toThrow( TypeError )
+        } )
+
+
         test( 'loads a schema with both main and handlers exports', async () => {
             const filePath = join( fixturesDir, 'valid-with-handlers.mjs' )
             const { main, handlersFn, hasHandlers } = await SchemaLoader

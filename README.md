@@ -17,6 +17,7 @@ A comprehensive framework for adapting existing web APIs into a standardized Mod
 - **Meta-Block per Tool**: Every v4 tool declares `isReadOnly`, `isConcurrencySafe`, `isDestructive`, `searchHint`, `aliases`, `alwaysLoad` — generated/validated via `MetaGenerator`
 - **Skills-only special path**: Schemas with `tools: {}` are recognised after validation and short-circuit the pipeline (steps 7–9, 11–15 skipped)
 - **Library Loading**: Allowlisted runtime library injection through `LibraryLoader` (with `mergeAllowlist`)
+- **Handler Environment**: Handlers receive an `environmentManager`; one call validates their config and returns frozen managers for error texts, libraries, shared lists, resource files and settings
 - **Resource Database Manager**: SQLite-backed resource initialisation via `ResourceDatabaseManager`
 - **Security Scanner**: Static scan for forbidden patterns (eval, imports) before any module is loaded
 - **v4-only (4.0.0)**: The v1/v2/legacy trees were removed — the root export and every module are v4. See [Breaking change: v4-only (4.0.0)](#breaking-change-v4-only-400)
@@ -29,6 +30,7 @@ A comprehensive framework for adapting existing web APIs into a standardized Mod
   - [Quick Start (v4)](#quick-start-v4)
   - [v4 Public API](#v4-public-api)
   - [v4 Schema Structure](#v4-schema-structure)
+  - [Handler Environment](#handler-environment)
   - [Breaking change: v4-only (4.0.0)](#breaking-change-v4-only-400)
   - [Error Handling](#error-handling)
   - [Testing & Validation](#testing--validation)
@@ -95,7 +97,7 @@ The v4 API is exported via `flowmcp-core/v4`. Each module is a focused, static c
 
 | Module | Public Methods |
 |--------|----------------|
-| `Pipeline` | `load({ filePath, listsDir, allowlist, selectionFiles, prefillTimeout, fetchFn, userParams })` |
+| `Pipeline` | `load({ filePath, listsDir, allowlist, selectionFiles, prefillTimeout, fetchFn, userParams, resourcesFolder })` |
 | `MainValidator` | `validate({ main })` |
 | `SelectionLoader` | `load({ filePath })` |
 | `SelectionValidator` | `validate({ selection })` |
@@ -214,6 +216,53 @@ export const skills = {
     }
 }
 ```
+
+## Handler Environment
+
+Core calls a schema's `handlers` factory **once** when the schema is loaded and passes `{ sharedLists, libraries, environmentManager }`. The functions the factory returns (for example `executeRequest`) run on **every** call. `main` is deep-frozen before the factory runs.
+
+Inside the factory, call `environmentManager.createManagers( { config } )` once. The config has exactly three keys; everything is checked before the first call, and all findings are thrown together as one error with `ENVM-NNN` codes.
+
+```js
+export const handlers = ( { environmentManager } ) => {
+    const config = {
+        errorCodes: {
+            'GEO-001': { severity: 'ERROR', message: 'lat and lon are required numbers' },
+            'GEO-002': { severity: 'ERROR', message: 'database could not be opened', detail: ': {file}' }
+        },
+        resources: { stationsDb: 'stations.db' },   // name -> file inside the resources folder
+        settings: { maxResults: 50 }
+    }
+
+    const { errorManager, librariesManager, resourcesManager, settingsManager } = environmentManager
+        .createManagers( { config } )
+    const { stationsDb } = resourcesManager.import()     // absolute path inside the resources folder
+    const { maxResults } = settingsManager.import()
+
+    return {
+        nearby: {
+            executeRequest: async ( { struct, payload } ) => {
+                const { lat, lon } = payload[ 'userParams' ]
+                if( typeof lat !== 'number' || typeof lon !== 'number' ) {
+                    return errorManager.raise( { struct, code: 'GEO-001' } )
+                }
+                // ...
+                return { struct }
+            }
+        }
+    }
+}
+```
+
+| Manager | `import()` returns |
+|---------|--------------------|
+| `errorManager` | — (methods `text`, `raise`, `assign`; fills `{placeholders}` and replaces the resources folder with `<resources>` and the home directory with `~`) |
+| `librariesManager` | the libraries named in `main.requiredLibraries` |
+| `sharedListsManager` | the shared lists named in `main.sharedLists` |
+| `resourcesManager` | resource name -> absolute file path inside the resources folder |
+| `settingsManager` | the `settings` object |
+
+Every `import()` returns a frozen, strict view: reading a name that does not exist throws `ENVM-060` instead of returning `undefined`. Test optional keys with `in`. The resources folder is chosen by the loader (`Pipeline.load( { resourcesFolder } )` or `FlowMCP.createHandlers( { resourcesFolder } )`), never by the schema. Factories that ignore `environmentManager` keep working unchanged.
 
 ## Breaking change: v4-only (4.0.0)
 

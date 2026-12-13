@@ -4,6 +4,17 @@ All notable changes to flowmcp-core are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+- `EnvironmentManager` for schema handlers. Core creates it once per schema, outside the handler, and passes it to the handler factory as `environmentManager`. Inside the factory the handler calls `environmentManager.createManagers( { config } )` once; it validates the config (`errorCodes`, `resources`, `settings`), throws all findings together, and returns five managers: `errorManager`, `librariesManager`, `sharedListsManager`, `resourcesManager`, `settingsManager`.
+- Each manager's `import()` returns a frozen, strict view: reading a name that does not exist throws `ENVM-060` instead of returning `undefined`. Test optional keys with `in`.
+- `resourcesManager` resolves resource names to files inside the resources folder the loader hands in; the `errorManager` fills error texts and replaces the resources folder with `<resources>` and the home directory with `~`, so no full path reaches the model.
+- Error codes `ENVM-001` to `ENVM-060` for every config and usage failure of the manager.
+- `DeepFreeze` helper.
+
+### Changed
+- `SchemaLoader` and `HandlerFactory` deep-freeze `main`; a handler can no longer change the schema it belongs to.
+- `HandlerFactory.create`, `FlowMCP.createHandlers` and `Pipeline` take `main` and `resourcesFolder` and pass them to the environment manager. Handler factories that ignore `environmentManager` keep working unchanged.
+
 ## [4.0.0] — 2026
 
 **BREAKING: flowmcp-core is now v4-only.** The v1, v2, and legacy trees were removed.

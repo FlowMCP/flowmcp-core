@@ -38,6 +38,7 @@ class Pipeline {
         allowlist,
         resolveBase,
         resolveBases,
+        resourcesFolder,
         libraries: injectedLibraries,
         selectionFiles,
         prefillTimeout,
@@ -158,10 +159,12 @@ class Pipeline {
         const routeNames = Object.keys( toolsObj )
         const { handlerMap, resourceHandlerMap } = Pipeline.#createHandlers( {
             handlersFn,
+            main,
             sharedLists,
             libraries,
             routeNames,
             resources: main[ 'resources' ],
+            resourcesFolder,
             strict
         } )
 
@@ -307,10 +310,10 @@ class Pipeline {
     }
 
 
-    static #createHandlers( { handlersFn, sharedLists, libraries, routeNames, resources, strict } ) {
+    static #createHandlers( { handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder, strict } ) {
         try {
             const { handlerMap, resourceHandlerMap } = HandlerFactory
-                .create( { handlersFn, sharedLists, libraries, routeNames, resources } )
+                .create( { handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder } )
 
             return { handlerMap, resourceHandlerMap }
         } catch( err ) {
