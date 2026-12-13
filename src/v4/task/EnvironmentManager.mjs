@@ -9,8 +9,9 @@
  * For more information, see LICENSE.md and DISCLAIMER.md in the repo root.
  */
 
-import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
+
+import { HomeRedaction } from './HomeRedaction.mjs'
 
 
 class ManagerErrors {
@@ -114,8 +115,6 @@ class StrictView {
 // directory catches paths a driver reports after resolving a symbolic link.
 class ErrorManager {
     static #folderToken = '<resources>'
-    static #homeToken = '~'
-    static #home = homedir()
 
     #errorCodes
     #resourcesFolder
@@ -178,8 +177,7 @@ class ErrorManager {
         const text = String( value )
         const folderGiven = typeof this.#resourcesFolder === 'string' && this.#resourcesFolder.length > 1
         const withoutFolder = folderGiven === true ? text.replaceAll( this.#resourcesFolder, ErrorManager.#folderToken ) : text
-        const homeGiven = typeof ErrorManager.#home === 'string' && ErrorManager.#home.length > 1
-        const redacted = homeGiven === true ? withoutFolder.replaceAll( ErrorManager.#home, ErrorManager.#homeToken ) : withoutFolder
+        const { text: redacted } = HomeRedaction.text( { text: withoutFolder } )
 
         return { redacted }
     }

@@ -12,6 +12,7 @@
 import { ResourceDatabaseManager } from './ResourceDatabaseManager.mjs'
 import { ResourceMarkdownLoader } from './ResourceMarkdownLoader.mjs'
 import { ResourceDuckDbManager } from './ResourceDuckDbManager.mjs'
+import { ZodBuilder } from './ZodBuilder.mjs'
 
 
 class ResourceExecutor {
@@ -249,11 +250,12 @@ class ResourceExecutor {
 
                 struct['data'] = dynamicResult['data']
             } else {
+                const { params } = ResourceExecutor.#withDefaults( { parameters, userParams } )
                 const paramValues = ( parameters || [] )
                     .map( ( param ) => {
                         const { position } = param
                         const { key } = position
-                        const value = userParams[ key ]
+                        const value = params[ key ]
 
                         return value
                     } )
@@ -378,11 +380,12 @@ class ResourceExecutor {
         const { sql, parameters } = queryDef
 
         if( sql !== '{{DYNAMIC_SQL}}' ) {
+            const { params } = ResourceExecutor.#withDefaults( { parameters, userParams } )
             const values = ( parameters || [] )
                 .map( ( param ) => {
                     const { position } = param
                     const { key } = position
-                    const value = userParams[ key ]
+                    const value = params[ key ]
 
                     return value
                 } )
@@ -413,6 +416,27 @@ class ResourceExecutor {
         const wrapped = `SELECT * FROM ( ${trimmed} ) AS runsql_result LIMIT ${limit}`
 
         return { sql: wrapped, values: [], error: null }
+    }
+
+
+    // A parameter the caller left out takes the default its query declares (`default(N)` in
+    // z.options), read through ZodBuilder exactly as for tools. Given values stay untouched;
+    // a parameter without a declared default stays undefined.
+    static #withDefaults( { parameters, userParams } ) {
+        const given = userParams === undefined || userParams === null ? {} : userParams
+        const declared = ( parameters || [] )
+            .filter( ( param ) => param !== null && typeof param === 'object' && param[ 'position' ] !== undefined && param[ 'z' ] !== undefined )
+        const zodSchema = ZodBuilder.getZodSchema( { route: { parameters: declared } } )
+        const params = Object.entries( zodSchema )
+            .reduce( ( acc, [ key, zodType ] ) => {
+                if( acc[ key ] !== undefined ) { return acc }
+                const parsed = zodType.safeParse( undefined )
+                if( parsed.success === true && parsed.data !== undefined ) { acc[ key ] = parsed.data }
+
+                return acc
+            }, Object.assign( {}, given ) )
+
+        return { params }
     }
 
 

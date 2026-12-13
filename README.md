@@ -262,6 +262,8 @@ export const handlers = ( { environmentManager } ) => {
 | `resourcesManager` | resource name -> absolute file path inside the resources folder |
 | `settingsManager` | the `settings` object |
 
+Every answer that leaves core through `FlowMCP.fetch` or `FlowMCP.executeResource` shows the home directory as `~`, so no tool answer hands the user name to a model.
+
 Every `import()` returns a frozen, strict view: reading a name that does not exist throws `ENVM-060` instead of returning `undefined`. Test optional keys with `in`. The resources folder is chosen by the loader (`Pipeline.load( { resourcesFolder } )` or `FlowMCP.createHandlers( { resourcesFolder } )`), never by the schema. Factories that ignore `environmentManager` keep working unchanged.
 
 ## Breaking change: v4-only (4.0.0)

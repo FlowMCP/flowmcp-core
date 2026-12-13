@@ -4,7 +4,7 @@ import { ResourceDatabaseManager } from '../../../src/v4/task/ResourceDatabaseMa
 import Database from 'better-sqlite3'
 import { mkdirSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 
 
 // Test isolation (Memo 032): DBs live under the OS tmpdir, never ~/.flowmcp.
@@ -142,6 +142,31 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
 
             expect( struct[ 'status' ] ).toBe( true )
             expect( struct[ 'data' ] ).toEqual( { ok: true } )
+        } )
+
+
+        test( 'fetch shows the home directory as ~ in messages and data (answers reach a model)', async () => {
+            const main = {
+                namespace: 'facadehome',
+                root: 'https://api.example.com',
+                tools: { getThing: { method: 'GET', path: '/thing', description: 'd', parameters: [] } }
+            }
+            const home = homedir()
+            const handlerMap = {
+                getThing: {
+                    executeRequest: async ( { struct } ) => {
+                        struct[ 'messages' ].push( `X-001: cannot open ${ home }/data/x.db` )
+
+                        return { struct, response: { file: `${ home }/data/x.db` } }
+                    }
+                }
+            }
+
+            const struct = await FlowMCP.fetch( { main, handlerMap, userParams: {}, serverParams: {}, routeName: 'getThing' } )
+
+            expect( struct[ 'messages' ] ).toEqual( [ 'X-001: cannot open ~/data/x.db' ] )
+            expect( struct[ 'data' ] ).toEqual( { file: '~/data/x.db' } )
+            expect( JSON.stringify( struct ).includes( home ) ).toBe( false )
         } )
 
 

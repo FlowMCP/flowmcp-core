@@ -4,6 +4,10 @@ All notable changes to flowmcp-core are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+- Stored resource queries (SQLite and DuckDB) fill a parameter the caller left out with the default its query declares (`default(N)` in `z.options`), read through `ZodBuilder` exactly as for tools. Before, the value stayed undefined and SQLite received `LIMIT NULL` ("datatype mismatch"). Given values are untouched; parameters without a declared default stay missing.
+- Answers that leave core through `FlowMCP.fetch` and `FlowMCP.executeResource` show the home directory as `~` (messages, `dataAsString` and strings inside `data`). Tool answers are read by a model; a path such as `/Users/<name>/...` must not carry the user name there, whichever schema or add-on produced it. New `HomeRedaction`; the `errorManager` uses the same rule.
+
 ### Added
 - `EnvironmentManager` for schema handlers. Core creates it once per schema, outside the handler, and passes it to the handler factory as `environmentManager`. Inside the factory the handler calls `environmentManager.createManagers( { config } )` once; it validates the config (`errorCodes`, `resources`, `settings`), throws all findings together, and returns five managers: `errorManager`, `librariesManager`, `sharedListsManager`, `resourcesManager`, `settingsManager`.
 - Each manager's `import()` returns a frozen, strict view: reading a name that does not exist throws `ENVM-060` instead of returning `undefined`. Test optional keys with `in`.

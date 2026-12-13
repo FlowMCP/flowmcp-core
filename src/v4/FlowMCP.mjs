@@ -19,6 +19,7 @@ import { HandlerFactory } from './task/HandlerFactory.mjs'
 import { ResourceDatabaseManager } from './task/ResourceDatabaseManager.mjs'
 import { IdResolver } from './task/IdResolver.mjs'
 import { ZodBuilder } from './task/ZodBuilder.mjs'
+import { HomeRedaction } from './task/HomeRedaction.mjs'
 
 
 class FlowMCP {
@@ -49,8 +50,9 @@ class FlowMCP {
     static async fetch( { main, handlerMap, userParams, serverParams, routeName } ) {
         const { struct } = await Fetch
             .execute( { main, handlerMap, userParams, serverParams, routeName } )
+        const { struct: redacted } = HomeRedaction.struct( { struct } )
 
-        return struct
+        return redacted
     }
 
 
@@ -95,10 +97,11 @@ class FlowMCP {
 
 
     static async executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef, libraries } ) {
-        const result = await Pipeline
+        const { struct } = await Pipeline
             .executeResource( { resourceDefinition, resourceName, queryName, userParams, handlerMap, schemaRef, libraries } )
+        const { struct: redacted } = HomeRedaction.struct( { struct } )
 
-        return result
+        return { struct: redacted }
     }
 
 
