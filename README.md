@@ -264,6 +264,23 @@ export const handlers = ( { environmentManager } ) => {
 
 Every answer that leaves core through `FlowMCP.fetch` or `FlowMCP.executeResource` shows the home directory as `~`, so no tool answer hands the user name to a model.
 
+### Messages in both states
+
+`errorManager.raise` writes every message into `struct.messages`; only severity `ERROR` sets `status` to `false`. An `INFO` or `WARNING` raised during a successful call stays in the answer next to `data`. Whoever passes an answer on must pass `messages` on too, on success as well. An MCP server builds its tool result with `FlowMCP.formatToolResult`:
+
+```js
+const { toolName, description, zod, func } = FlowMCP
+    .prepareServerTool( { main, handlerMap, serverParams, routeName } )
+
+server.registerTool( toolName, { description, inputSchema: zod }, async ( args ) => {
+    const { content, isError } = FlowMCP.formatToolResult( await func( args ) )
+
+    return { content, isError }
+} )
+```
+
+`content` holds the data as the first text block and, when there are any, the messages as a second text block (`{"messages":[...]}`); on failure it holds only the messages, and `isError` is `true`.
+
 Every `import()` returns a frozen, strict view: reading a name that does not exist throws `ENVM-060` instead of returning `undefined`. Test optional keys with `in`. The resources folder is chosen by the loader (`Pipeline.load( { resourcesFolder } )` or `FlowMCP.createHandlers( { resourcesFolder } )`), never by the schema. Factories that ignore `environmentManager` keep working unchanged.
 
 ## Breaking change: v4-only (4.0.0)

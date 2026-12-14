@@ -152,6 +152,19 @@ class FlowMCP {
     }
 
 
+    static formatToolResult( { status, messages, dataAsString } ) {
+        const dataBlocks = status === true
+            ? [ { type: 'text', text: dataAsString } ]
+            : []
+        const messageBlocks = messages.length > 0
+            ? [ { type: 'text', text: JSON.stringify( { messages } ) } ]
+            : []
+        const content = dataBlocks.concat( messageBlocks )
+
+        return { content, isError: status !== true }
+    }
+
+
     static buildToolName( { routeName, namespace, source = null, disambiguate = false } ) {
         const routeNameSnakeCase = routeName
             .replace( /([a-z0-9])([A-Z])/g, '$1_$2' )

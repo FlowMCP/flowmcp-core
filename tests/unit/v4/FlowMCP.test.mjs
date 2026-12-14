@@ -43,7 +43,7 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
             'loadSchema', 'fetch', 'executeResource', 'resolveSharedLists',
             'interpolateEnum', 'createHandlers', 'initializeResourceDbs',
             'validateMain', 'scanSecurity', 'prepareServerTool',
-            'buildToolName'
+            'formatToolResult', 'buildToolName'
         ]
 
         members
@@ -196,6 +196,90 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
 
         test( 'executeResource is exercised above (A-03/A-04)', () => {
             expect( typeof FlowMCP.executeResource ).toBe( 'function' )
+        } )
+    } )
+
+
+    describe( 'messages reach the caller in both states', () => {
+        const main = {
+            namespace: 'facadenotes',
+            root: 'https://api.example.com',
+            tools: { getThing: { method: 'GET', path: '/thing', description: 'd', parameters: [] } }
+        }
+        const handlersFn = ( { environmentManager } ) => {
+            const config = {
+                errorCodes: {
+                    'FACADENOTES-001': { severity: 'INFO', message: 'nothing matched' },
+                    'FACADENOTES-002': { severity: 'WARNING', message: 'value passed on as given', detail: " '{value}'" }
+                },
+                resources: {},
+                settings: {}
+            }
+            const { errorManager } = environmentManager.createManagers( { config } )
+
+            return {
+                getThing: {
+                    executeRequest: async ( { struct } ) => {
+                        errorManager.raise( { struct, code: 'FACADENOTES-001' } )
+                        errorManager.raise( { struct, code: 'FACADENOTES-002', values: { value: 'Foo' } } )
+                        struct.data = { ok: true }
+
+                        return { struct }
+                    }
+                }
+            }
+        }
+        const expectedMessages = [ 'FACADENOTES-001: nothing matched', "FACADENOTES-002: value passed on as given 'Foo'" ]
+        const { handlerMap } = FlowMCP.createHandlers( {
+            handlersFn, main, sharedLists: {}, libraries: {}, routeNames: [ 'getThing' ], resources: {}, resourcesFolder: tmpdir()
+        } )
+
+
+        test( 'fetch keeps INFO and WARNING messages of a successful call', async () => {
+            const struct = await FlowMCP.fetch( { main, handlerMap, userParams: {}, serverParams: {}, routeName: 'getThing' } )
+
+            expect( struct[ 'status' ] ).toBe( true )
+            expect( struct[ 'messages' ] ).toEqual( expectedMessages )
+            expect( struct[ 'data' ] ).toEqual( { ok: true } )
+        } )
+
+
+        test( 'the prepareServerTool function returns the messages of a successful call', async () => {
+            const { func } = FlowMCP.prepareServerTool( { main, handlerMap, serverParams: {}, routeName: 'getThing' } )
+            const { status, messages, data } = await func( {} )
+
+            expect( status ).toBe( true )
+            expect( messages ).toEqual( expectedMessages )
+            expect( data ).toEqual( { ok: true } )
+        } )
+
+
+        test( 'formatToolResult puts the data first and the messages second on success', async () => {
+            const { func } = FlowMCP.prepareServerTool( { main, handlerMap, serverParams: {}, routeName: 'getThing' } )
+            const { content, isError } = FlowMCP.formatToolResult( await func( {} ) )
+
+            expect( isError ).toBe( false )
+            expect( content ).toEqual( [
+                { type: 'text', text: '{"ok":true}' },
+                { type: 'text', text: JSON.stringify( { messages: expectedMessages } ) }
+            ] )
+        } )
+
+
+        test( 'formatToolResult returns only the data block when there are no messages', () => {
+            const { content, isError } = FlowMCP.formatToolResult( { status: true, messages: [], dataAsString: '{"ok":true}' } )
+
+            expect( isError ).toBe( false )
+            expect( content ).toEqual( [ { type: 'text', text: '{"ok":true}' } ] )
+        } )
+
+
+        test( 'formatToolResult returns the messages and isError on failure', () => {
+            const messages = [ 'FACADENOTES-003: upstream answered HTTP 502' ]
+            const { content, isError } = FlowMCP.formatToolResult( { status: false, messages, dataAsString: null } )
+
+            expect( isError ).toBe( true )
+            expect( content ).toEqual( [ { type: 'text', text: JSON.stringify( { messages } ) } ] )
         } )
     } )
 
