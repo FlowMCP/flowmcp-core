@@ -9,7 +9,7 @@
  * For more information, see LICENSE.md and DISCLAIMER.md in the repo root.
  */
 
-import { pathToFileURL } from 'node:url'
+import { ScannedImport } from './ScannedImport.mjs'
 import { join } from 'node:path'
 
 
@@ -56,8 +56,8 @@ class SkillLoader {
     static async #loadSingle( { skillName, definition, schemaDir } ) {
         const { file } = definition
         const absolutePath = join( schemaDir, file )
-        const fileUrl = pathToFileURL( absolutePath ).href
-        const module = await import( fileUrl )
+        const { module } = await ScannedImport
+            .load( { filePath: absolutePath, profile: 'schema' } )
         const skill = module[ 'skill' ] || null
 
         if( skill === null ) {

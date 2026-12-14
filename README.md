@@ -16,10 +16,10 @@ A comprehensive framework for adapting existing web APIs into a standardized Mod
 - **One-Shot Skills**: `SkillContentGenerator` renders self-contained skill content from schema + sharedLists
 - **Meta-Block per Tool**: Every v4 tool declares `isReadOnly`, `isConcurrencySafe`, `isDestructive`, `searchHint`, `aliases`, `alwaysLoad` — generated/validated via `MetaGenerator`
 - **Skills-only special path**: Schemas with `tools: {}` are recognised after validation and short-circuit the pipeline (steps 7–9, 11–15 skipped)
-- **Library Loading**: Allowlisted runtime library injection through `LibraryLoader` (with `mergeAllowlist`)
+- **Library Loading**: `LibraryLoader` injects packages only from the resolution bases the host passes (the allowed-libraries folder) and Node built-ins only from a fixed core list (`zlib`, `crypto`, …); every other built-in is rejected (SEC020), and a missing base fails loud (LIB-003)
 - **Handler Environment**: Handlers receive an `environmentManager`; one call validates their config and returns frozen managers for error texts, libraries, shared lists, resource files and settings
 - **Resource Database Manager**: SQLite-backed resource initialisation via `ResourceDatabaseManager`
-- **Security Scanner**: Static scan for forbidden patterns (eval, imports) before any module is loaded
+- **Security Scanner**: Static scan for forbidden patterns (eval, imports, process, fs …) before `import()` on every load path — schemas, skills, prompts, selections and shared lists (stricter list scan, SEC200–SEC204); template expressions are scanned as code
 - **v4-only (4.0.0)**: The v1/v2/legacy trees were removed — the root export and every module are v4. See [Breaking change: v4-only (4.0.0)](#breaking-change-v4-only-400)
 
 ## Table of Contents
@@ -43,13 +43,14 @@ A comprehensive framework for adapting existing web APIs into a standardized Mod
 import * as v4 from 'flowmcp-core/v4'
 
 const { Pipeline } = v4
+const allowedLibrariesFolder = './allowed-libraries'   // packages a schema may receive
 
 // v4 Pipeline — loads, validates, and returns a result object
 const result = await Pipeline
     .load( {
         filePath: './schemas/etherscan-io/etherscan.mjs',
         listsDir: './schemas/shared/lists',
-        allowlist: null,
+        resolveBases: [ allowedLibrariesFolder ],
         selectionFiles: [],
         prefillTimeout: 1000,
         fetchFn: null,
@@ -97,7 +98,7 @@ The v4 API is exported via `flowmcp-core/v4`. Each module is a focused, static c
 
 | Module | Public Methods |
 |--------|----------------|
-| `Pipeline` | `load({ filePath, listsDir, allowlist, selectionFiles, prefillTimeout, fetchFn, userParams, resourcesFolder })` |
+| `Pipeline` | `load({ filePath, listsDir, resolveBases, allowlist, selectionFiles, prefillTimeout, fetchFn, userParams, resourcesFolder })` |
 | `MainValidator` | `validate({ main })` |
 | `SelectionLoader` | `load({ filePath })` |
 | `SelectionValidator` | `validate({ selection })` |
@@ -110,7 +111,7 @@ The v4 API is exported via `flowmcp-core/v4`. Each module is a focused, static c
 | `SkillValidator` | `validate({ skills, tools, resources })` |
 | `AgentManifestValidator` | `validate({ manifest })` |
 | `IdResolver` | `resolve({ reference, catalog })` |
-| `LibraryLoader` | `load({ requiredLibraries, allowlist })`, `getDefaultAllowlist()`, `mergeAllowlist({ extraAllowlist })` |
+| `LibraryLoader` | `load({ requiredLibraries, resolveBases, allowlist })`, `resolveExternal({ requiredLibraries, resolveBases })`, `probe({ requiredLibraries, resolveBases })`, `getDefaultAllowlist()`, `mergeAllowlist({ extraAllowlist })` |
 | `ResourceDatabaseManager` | `initialize({ resources, schemaRef, schemaDir })` |
 
 ### Pipeline.load() Return Shape
@@ -123,7 +124,7 @@ The v4 API is exported via `flowmcp-core/v4`. Each module is a focused, static c
     handlerMap: {},              // Per-tool handler functions
     resourceHandlerMap: {},      // Per-resource handler functions
     sharedLists: {},             // Resolved shared lists
-    libraries: {},               // Loaded libraries (allowlist-filtered)
+    libraries: {},               // Injected libraries (bases + core built-in list)
     skills: {},                  // Skills with resolved content
     selections: {},              // Loaded selection files
     prompts: {},                 // Loaded prompts

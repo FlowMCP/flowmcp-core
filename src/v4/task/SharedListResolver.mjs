@@ -9,7 +9,7 @@
  * For more information, see LICENSE.md and DISCLAIMER.md in the repo root.
  */
 
-import { pathToFileURL } from 'node:url'
+import { ScannedImport } from './ScannedImport.mjs'
 import { join } from 'node:path'
 
 
@@ -74,8 +74,8 @@ class SharedListResolver {
     static async #loadAndFilter( { ref, listsDir } ) {
         const { ref: listRef, version, filter } = ref
         const filePath = join( listsDir, `${SharedListResolver.#toKebabCase( { name: listRef } )}.mjs` )
-        const fileUrl = pathToFileURL( filePath ).href
-        const module = await import( fileUrl )
+        const { module } = await ScannedImport
+            .load( { filePath, profile: 'list' } )
         const { list } = module
 
         if( !list || !list['meta'] || !list['entries'] ) {

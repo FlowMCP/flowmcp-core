@@ -14,6 +14,7 @@ import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { SecurityScanner } from './SecurityScanner.mjs'
+import { ScannedImport } from './ScannedImport.mjs'
 
 
 class PromptLoader {
@@ -194,8 +195,8 @@ class PromptLoader {
 
     static async #loadSingle( { file, promptDir, type } ) {
         const absolutePath = join( promptDir, file )
-        const fileUrl = pathToFileURL( absolutePath ).href
-        const module = await import( fileUrl )
+        const { module } = await ScannedImport
+            .load( { filePath: absolutePath, profile: 'schema' } )
         const prompt = module[ 'prompt' ] || null
 
         if( prompt === null ) {

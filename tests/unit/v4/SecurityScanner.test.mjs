@@ -283,6 +283,37 @@ describe( 'SecurityScanner', () => {
         } )
 
 
+        test( 'passes a manager method named import after a dot (environmentManager style)', () => {
+            const content = [
+                'const { languages } = sharedListsManager.import()',
+                'const settings = settingsManager',
+                '    .import()',
+                'const optional = maybeManager?.import()',
+                'const spaced = settingsManager . import()'
+            ].join( '\n' )
+
+            const { status, messages } = SecurityScanner
+                .scanString( { content, filePath: 'manager-import.mjs' } )
+
+            expect( status ).toBe( true )
+            expect( messages ).toEqual( [] )
+        } )
+
+
+        test( 'still rejects import.meta and an import( next to a method call on the same line', () => {
+            const content = [
+                'const here = import.meta.url',
+                'const settings = settingsManager.import(); const m = await import( \'node:fs\' )'
+            ].join( '\n' )
+
+            const { status, messages } = SecurityScanner
+                .scanString( { content, filePath: 'meta-and-mixed.mjs' } )
+
+            expect( status ).toBe( false )
+            expect( messages.filter( ( msg ) => msg.includes( 'SEC001' ) ).length ).toBe( 2 )
+        } )
+
+
         test( 'passes the import substring inside a description string (wto style)', () => {
             const content = 'const d = \'Count US merchandise import data points\''
 
@@ -335,6 +366,133 @@ describe( 'SecurityScanner', () => {
                 .some( ( msg ) => msg.includes( 'SEC006' ) )
 
             expect( hasProcess ).toBe( true )
+        } )
+    } )
+
+
+    // A template expression is code. Blanking it with the template text would let
+    // `${ await import( 'x' ) }` run at import time without the scan ever seeing it.
+    describe( 'template literal expressions are scanned as code', () => {
+        test( 'rejects a dynamic import hidden in a template expression', () => {
+            const content = "const x = `${ await import( 'node:child_process' ) }`\n"
+            const { status, messages } = SecurityScanner.scanString( { content } )
+
+            expect( status ).toBe( false )
+            expect( messages.some( ( m ) => m.startsWith( 'SEC001' ) ) ).toBe( true )
+        } )
+
+
+        test( 'rejects process access in a nested template expression', () => {
+            const content = 'const x = `a ${ `b ${ process.env.KEY } c` } d`\n'
+            const { status, messages } = SecurityScanner.scanString( { content } )
+
+            expect( status ).toBe( false )
+            expect( messages.some( ( m ) => m.startsWith( 'SEC006' ) ) ).toBe( true )
+        } )
+
+
+        test( 'keeps an object literal inside the expression in code mode until its own brace closes', () => {
+            const content = 'const x = `${ { a: 1 }.a } then ${ require( "y" ) }`\n'
+            const { status, messages } = SecurityScanner.scanString( { content } )
+
+            expect( status ).toBe( false )
+            expect( messages.some( ( m ) => m.startsWith( 'SEC002' ) ) ).toBe( true )
+        } )
+
+
+        test( 'still ignores forbidden words in the template TEXT', () => {
+            const content = 'const url = `https://gbfs.example.com/import/${ id }/process.json`\n'
+            const { status, messages } = SecurityScanner.scanString( { content } )
+
+            expect( status ).toBe( true )
+            expect( messages ).toEqual( [] )
+        } )
+
+
+        test( 'reports the line of a multi-line template expression', () => {
+            const content = 'const a = 1\nconst x = `line\n${\n    require( "y" )\n}`\n'
+            const { messages } = SecurityScanner.scanString( { content } )
+
+            expect( messages[ 0 ] ).toContain( 'at line 4' )
+        } )
+    } )
+
+
+    describe( 'scanList() / scanListString() — shared list scan (SEC200-SEC204)', () => {
+        const cleanList = [
+            'export const list = {',
+            '    meta: { name: \'demo\', version: \'1.0.0\' },',
+            '    entries: [ { alias: \'A\', id: 1, active: true, note: null } ]',
+            '}',
+            ''
+        ].join( '\n' )
+
+
+        test( 'passes a plain data list', () => {
+            const { status, messages } = SecurityScanner.scanListString( { content: cleanList } )
+
+            expect( status ).toBe( true )
+            expect( messages ).toEqual( [] )
+        } )
+
+
+        test( 'rejects a function definition with SEC200', () => {
+            const content = cleanList + 'function build() { return 1 }\n'
+            const { messages } = SecurityScanner.scanListString( { content } )
+
+            expect( messages.some( ( m ) => m.startsWith( 'SEC200' ) ) ).toBe( true )
+        } )
+
+
+        test( 'rejects an arrow function with SEC201', () => {
+            const content = cleanList.replace( 'note: null', 'note: () => 1' )
+            const { messages } = SecurityScanner.scanListString( { content } )
+
+            expect( messages.some( ( m ) => m.startsWith( 'SEC201' ) ) ).toBe( true )
+        } )
+
+
+        test( 'rejects async and await with SEC202', () => {
+            const content = cleanList + 'const x = async () => { await 1 }\n'
+            const { messages } = SecurityScanner.scanListString( { content } )
+
+            expect( messages.filter( ( m ) => m.startsWith( 'SEC202' ) ).length ).toBe( 1 )
+        } )
+
+
+        test( 'rejects a template literal with expression with SEC203, but not plain template text', () => {
+            const withExpression = cleanList.replace( 'note: null', 'note: `${ 1 + 1 }`' )
+            const plain = cleanList.replace( 'note: null', 'note: `plain text`' )
+
+            const { messages } = SecurityScanner.scanListString( { content: withExpression } )
+            const { status: plainStatus } = SecurityScanner.scanListString( { content: plain } )
+
+            expect( messages ).toEqual( [ 'SEC203 <string>: Template literal with expression found in shared list at line 3' ] )
+            expect( plainStatus ).toBe( true )
+        } )
+
+
+        test( 'reports a schema pattern as SEC204 and names the schema code', () => {
+            const content = 'import { x } from \'y\'\n' + cleanList
+            const { messages } = SecurityScanner.scanListString( { content } )
+
+            expect( messages[ 0 ] ).toMatch( /^SEC204 .*"import" \(SEC001\)/ )
+        } )
+
+
+        test( 'ignores list patterns inside strings and comments', () => {
+            const content = cleanList.replace( 'note: null', 'note: \'async => function\' // await' )
+            const { status } = SecurityScanner.scanListString( { content } )
+
+            expect( status ).toBe( true )
+        } )
+
+
+        test( 'scan() for schemas does not apply the list patterns', () => {
+            const content = 'export const handlers = () => ( {} )\n'
+            const { status } = SecurityScanner.scanString( { content } )
+
+            expect( status ).toBe( true )
         } )
     } )
 } )

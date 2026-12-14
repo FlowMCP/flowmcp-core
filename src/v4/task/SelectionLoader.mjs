@@ -9,10 +9,14 @@
  * For more information, see LICENSE.md and DISCLAIMER.md in the repo root.
  */
 
+import { ScannedImport } from './ScannedImport.mjs'
+
+
 export class SelectionLoader {
 
     static async load( { filePath } ) {
-        const module = await import( filePath )
+        const { module } = await ScannedImport
+            .load( { filePath, profile: 'schema' } )
 
         if( module.selection === undefined ) {
             throw new Error( `SelectionLoader: No 'selection' export found in '${filePath}'` )

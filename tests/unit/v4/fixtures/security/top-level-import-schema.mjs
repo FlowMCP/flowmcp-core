@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
 
-// Minimal rebuild of the geo.mjs / inkar.mjs pattern: a valid v4 schema that
-// carries a real top-level import. The SecurityScanner flags it (SEC001), so a
-// default (untrusted) Pipeline.load rejects it BEFORE import(); a trusted load
-// (skipScan: true) accepts it. Do NOT copy the real schemas here.
+// Minimal rebuild of a schema that carries a real top-level import. The
+// SecurityScanner flags it (SEC001), so every load rejects it BEFORE import().
+// Do NOT copy real schemas here.
 const _fingerprint = ( value ) => createHash( 'sha256' ).update( value ).digest( 'hex' )
 
 export const main = {

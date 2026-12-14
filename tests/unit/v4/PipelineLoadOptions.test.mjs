@@ -38,7 +38,7 @@ describe( 'Pipeline.load options (Memo 152 / PRD-008, B-08)', () => {
         } )
 
 
-        test( 'light load skips scan, skills, prefill and resource stages', async () => {
+        test( 'light load skips skills, prefill and resource stages but still scans', async () => {
             const scanSpy = jest.spyOn( SecurityScanner, 'scan' )
             const contentSpy = jest.spyOn( SkillContentGenerator, 'generate' )
             const prefillSpy = jest.spyOn( PrefillExecutor, 'execute' )
@@ -51,11 +51,11 @@ describe( 'Pipeline.load options (Memo 152 / PRD-008, B-08)', () => {
                 listsDir: null,
                 allowlist: null,
                 skipScan: true,
-                stages: { skills: false, prefill: false, resources: false, selections: false }
+                stages: { scan: false, skills: false, prefill: false, resources: false, selections: false }
             } )
 
             expect( result[ 'status' ] ).toBe( true )
-            expect( scanSpy ).not.toHaveBeenCalled()
+            expect( scanSpy ).toHaveBeenCalled()
             expect( contentSpy ).not.toHaveBeenCalled()
             expect( prefillSpy ).not.toHaveBeenCalled()
             expect( rdmSpy ).not.toHaveBeenCalled()

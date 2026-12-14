@@ -23,17 +23,17 @@ import { HomeRedaction } from './task/HomeRedaction.mjs'
 
 
 class FlowMCP {
-    static async loadSchema( { filePath, listsDir, allowlist, resolveBase, selectionFiles, prefillTimeout, fetchFn, userParams } ) {
+    static async loadSchema( { filePath, listsDir, allowlist, resolveBase, resolveBases, selectionFiles, prefillTimeout, fetchFn, userParams } ) {
         const result = await Pipeline
-            .load( { filePath, listsDir, allowlist, resolveBase, selectionFiles, prefillTimeout, fetchFn, userParams } )
+            .load( { filePath, listsDir, allowlist, resolveBase, resolveBases, selectionFiles, prefillTimeout, fetchFn, userParams } )
 
         return result
     }
 
 
-    static async scanSecurity( { filePath, skipScan } ) {
+    static async scanSecurity( { filePath } ) {
         const { status, messages } = await SecurityScanner
-            .scan( { filePath, skipScan } )
+            .scan( { filePath } )
 
         return { status, messages }
     }
@@ -72,9 +72,9 @@ class FlowMCP {
     }
 
 
-    static async loadLibraries( { requiredLibraries, allowlist, resolveBase } ) {
+    static async loadLibraries( { requiredLibraries, allowlist, resolveBase, resolveBases } ) {
         const { libraries } = await LibraryLoader
-            .load( { requiredLibraries, allowlist, resolveBase } )
+            .load( { requiredLibraries, allowlist, resolveBase, resolveBases } )
 
         return { libraries }
     }

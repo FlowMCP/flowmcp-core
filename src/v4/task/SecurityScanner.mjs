@@ -13,34 +13,48 @@ import { readFile } from 'node:fs/promises'
 
 
 class SecurityScanner {
-    static async scan( { filePath, skipScan = false } ) {
-        if( skipScan ) {
-            return { status: true, messages: [] }
-        }
-
+    static async scan( { filePath } ) {
         const content = await readFile( filePath, 'utf-8' )
         const { status, messages } = SecurityScanner
-            .#scanContent( { content, filePath } )
+            .#scanContent( { content, filePath, profile: 'schema' } )
 
         return { status, messages }
     }
 
 
-    static scanString( { content, filePath = '<string>', skipScan = false } ) {
-        if( skipScan ) {
-            return { status: true, messages: [] }
-        }
-
+    static scanString( { content, filePath = '<string>' } ) {
         const { status, messages } = SecurityScanner
-            .#scanContent( { content, filePath } )
+            .#scanContent( { content, filePath, profile: 'schema' } )
 
         return { status, messages }
     }
 
 
-    static #scanContent( { content, filePath } ) {
+    // Shared list files are pure data and get the stricter list scan (SEC200-SEC204):
+    // no function definition, no arrow, no async/await, no template expression, and none
+    // of the schema patterns (reported as SEC204 with the schema code in the message).
+    static async scanList( { filePath } ) {
+        const content = await readFile( filePath, 'utf-8' )
+        const { status, messages } = SecurityScanner
+            .#scanContent( { content, filePath, profile: 'list' } )
+
+        return { status, messages }
+    }
+
+
+    static scanListString( { content, filePath = '<string>' } ) {
+        const { status, messages } = SecurityScanner
+            .#scanContent( { content, filePath, profile: 'list' } )
+
+        return { status, messages }
+    }
+
+
+    static #scanContent( { content, filePath, profile } ) {
         const messages = []
         const { patterns } = SecurityScanner.#getForbiddenPatterns()
+        const { listPatterns } = SecurityScanner.#getListPatterns()
+        const isList = profile === 'list'
 
         // Memo 152 / PRD-022 (E-06): match on comment-/string-stripped code only. The
         // pre-hardening substring matcher flagged 30/550 real schemas at the private gate,
@@ -48,7 +62,8 @@ class SecurityScanner {
         // (gbfs.api.ridedott.com, global.api.flixbus.com), the 'import ' substring inside
         // description strings (wto.mjs) and the '// Import:' doc-comment convention. Blanking
         // comment/string CONTENT (newlines preserved) leaves only true code violations.
-        const { stripped } = SecurityScanner.#stripCommentsAndStrings( { content } )
+        const { stripped, templateExpressionLines } = SecurityScanner
+            .#stripCommentsAndStrings( { content } )
         const lines = stripped.split( '\n' )
 
         lines
@@ -66,19 +81,47 @@ class SecurityScanner {
 
                 patterns
                     .forEach( ( { matcher, code, label } ) => {
-                        const hit = typeof matcher === 'string'
-                            ? line.includes( matcher )
-                            : matcher.test( line )
+                        if( !SecurityScanner.#matches( { matcher, line } ) ) {
+                            return
+                        }
 
-                        if( hit ) {
-                            messages.push( `${code} ${filePath}: Forbidden pattern "${label}" found at line ${lineNumber}` )
+                        const message = isList
+                            ? `SEC204 ${filePath}: Forbidden pattern "${label}" (${code}) found in shared list at line ${lineNumber}`
+                            : `${code} ${filePath}: Forbidden pattern "${label}" found at line ${lineNumber}`
+                        messages.push( message )
+                    } )
+
+                if( !isList ) {
+                    return
+                }
+
+                listPatterns
+                    .forEach( ( { matcher, code, label } ) => {
+                        if( SecurityScanner.#matches( { matcher, line } ) ) {
+                            messages.push( `${code} ${filePath}: ${label} found in shared list at line ${lineNumber}` )
                         }
                     } )
             } )
 
+        if( isList ) {
+            templateExpressionLines
+                .forEach( ( lineNumber ) => {
+                    messages.push( `SEC203 ${filePath}: Template literal with expression found in shared list at line ${lineNumber}` )
+                } )
+        }
+
         const status = messages.length === 0
 
         return { status, messages }
+    }
+
+
+    static #matches( { matcher, line } ) {
+        const hit = typeof matcher === 'string'
+            ? line.includes( matcher )
+            : matcher.test( line )
+
+        return hit
     }
 
 
@@ -89,81 +132,122 @@ class SecurityScanner {
         // reported line numbers stay accurate. Implemented as a single Array.reduce over
         // the characters (no for/while per house style); `prev` carries the previous char
         // to recognise the two-char tokens // /* */ and unescaped closing quotes.
-        // Known, documented limits (no measured schema hits either): a `${...}`
-        // interpolation inside a template literal is blanked with the template, and a
-        // string closed right after an escaped backslash ("\\") stays open one char longer
-        // — both are conservative (they can only HIDE code, so they are re-checked by the
-        // trusted-path skipScan design, never by silently passing a private gate).
+        //
+        // A `${...}` expression inside a template literal is CODE and stays visible to the
+        // match: blanking it with the template would let `${ await import( 'x' ) }` run
+        // unseen. `stack` holds one open-brace counter per template expression we are
+        // inside (nested templates push again); the `}` that closes the expression returns
+        // to template mode. `templateExpressionLines` records where expressions start
+        // (the list scan rejects them, SEC203).
+        // Known, documented limit: a string closed right after an escaped backslash
+        // ("\\") stays open one char longer — it can only HIDE code, never flag clean code.
         const chars = Array.from( content )
 
         const finalState = chars
             .reduce( ( state, ch ) => {
-                const { mode, out, prev } = state
+                const { mode, out, prev, stack, templateExpressionLines } = state
+                const line = ch === '\n' ? state[ 'line' ] + 1 : state[ 'line' ]
+                const next = ( nextMode, nextPrev ) => ( { mode: nextMode, out, prev: nextPrev, stack, line, templateExpressionLines } )
 
                 if( mode === 'code' ) {
                     if( prev === '/' && ch === '/' ) {
                         out[ out.length - 1 ] = ' '
                         out.push( ' ' )
 
-                        return { mode: 'line', out, prev: ch }
+                        return next( 'line', ch )
                     }
 
                     if( prev === '/' && ch === '*' ) {
                         out[ out.length - 1 ] = ' '
                         out.push( ' ' )
 
-                        return { mode: 'block', out, prev: ch }
+                        return next( 'block', ch )
                     }
 
-                    if( ch === '\'' ) { out.push( ' ' ); return { mode: 'sq', out, prev: ch } }
-                    if( ch === '"' ) { out.push( ' ' ); return { mode: 'dq', out, prev: ch } }
-                    if( ch === '`' ) { out.push( ' ' ); return { mode: 'tpl', out, prev: ch } }
+                    if( ch === '\'' ) { out.push( ' ' ); return next( 'sq', ch ) }
+                    if( ch === '"' ) { out.push( ' ' ); return next( 'dq', ch ) }
+                    if( ch === '`' ) { out.push( ' ' ); return next( 'tpl', ch ) }
+
+                    if( stack.length > 0 && ch === '{' ) {
+                        stack[ stack.length - 1 ] = stack[ stack.length - 1 ] + 1
+                    }
+
+                    if( stack.length > 0 && ch === '}' ) {
+                        if( stack[ stack.length - 1 ] === 0 ) {
+                            stack.pop()
+                            out.push( ' ' )
+
+                            return next( 'tpl', ' ' )
+                        }
+
+                        stack[ stack.length - 1 ] = stack[ stack.length - 1 ] - 1
+                    }
 
                     out.push( ch )
 
-                    return { mode: 'code', out, prev: ch }
+                    return next( 'code', ch )
                 }
 
                 if( mode === 'line' ) {
-                    if( ch === '\n' ) { out.push( '\n' ); return { mode: 'code', out, prev: ch } }
+                    if( ch === '\n' ) { out.push( '\n' ); return next( 'code', ch ) }
 
                     out.push( ' ' )
 
-                    return { mode: 'line', out, prev: ch }
+                    return next( 'line', ch )
                 }
 
                 if( mode === 'block' ) {
-                    if( prev === '*' && ch === '/' ) { out.push( ' ' ); return { mode: 'code', out, prev: ' ' } }
+                    if( prev === '*' && ch === '/' ) { out.push( ' ' ); return next( 'code', ' ' ) }
 
                     out.push( ch === '\n' ? '\n' : ' ' )
 
-                    return { mode: 'block', out, prev: ch }
+                    return next( 'block', ch )
+                }
+
+                if( mode === 'tpl' && prev === '$' && ch === '{' ) {
+                    stack.push( 0 )
+                    templateExpressionLines.push( line )
+                    out.push( ' ' )
+
+                    return next( 'code', ' ' )
                 }
 
                 // string modes sq / dq / tpl — close on the matching, unescaped quote
                 const quote = mode === 'sq' ? '\'' : ( mode === 'dq' ? '"' : '`' )
 
-                if( prev !== '\\' && ch === quote ) { out.push( ' ' ); return { mode: 'code', out, prev: ch } }
+                if( prev !== '\\' && ch === quote ) { out.push( ' ' ); return next( 'code', ch ) }
 
                 out.push( ch === '\n' ? '\n' : ' ' )
 
-                return { mode, out, prev: ch }
-            }, { mode: 'code', out: [], prev: '' } )
+                return next( mode, ch )
+            }, { mode: 'code', out: [], prev: '', stack: [], line: 1, templateExpressionLines: [] } )
 
         const stripped = finalState[ 'out' ].join( '' )
+        const { templateExpressionLines } = finalState
 
-        return { stripped }
+        return { stripped, templateExpressionLines }
+    }
+
+
+    static #getListPatterns() {
+        const listPatterns = [
+            { matcher: /\bfunction\b/,       code: 'SEC200', label: 'Function definition' },
+            { matcher: '=>',                 code: 'SEC201', label: 'Arrow function' },
+            { matcher: /\b(async|await)\b/,  code: 'SEC202', label: 'Async/await keyword' }
+        ]
+
+        return { listPatterns }
     }
 
 
     static #getForbiddenPatterns() {
         const patterns = [
-            // Static AND dynamic import (Memo 152 / PRD-022, E-06). The old plain 'import '
-            // substring (trailing space) let dynamic `import(` through — the 148 A' false
-            // negative. On stripped code the `import` keyword only appears in real code, so
-            // a word-boundary regex catches `import x from`, `import {`, `import *` AND
-            // `import(` alike. No global flag => .test() is stateless per line.
-            { matcher: /\bimport\b/,    code: 'SEC001', label: 'import' },
+            // Static AND dynamic import: the word-boundary regex catches `import x from`,
+            // `import {`, `import *`, `import(` and `import.meta` alike. A member named
+            // `import` after a dot (`settingsManager.import()`, `?.import`) is a method call,
+            // never the import keyword, and stays allowed. No global flag => .test() is
+            // stateless per line.
+            { matcher: /(?<!\.\s*)\bimport\b/, code: 'SEC001', label: 'import' },
             { matcher: 'require(',      code: 'SEC002', label: 'require' },
             { matcher: 'eval(',         code: 'SEC003', label: 'eval' },
             { matcher: ' Function(',    code: 'SEC004', label: 'Function constructor' },

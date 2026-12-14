@@ -11,10 +11,22 @@
 
 import { pathToFileURL } from 'node:url'
 import { DeepFreeze } from './DeepFreeze.mjs'
+import { SecurityScanner } from './SecurityScanner.mjs'
 
 
 class SchemaLoader {
     static async load( { filePath, bustCache = false } ) {
+        // Every load path runs the static scan before import(): a schema file is code,
+        // and import() executes it. A file with a forbidden pattern is never imported.
+        const { status: scanStatus, messages: scanMessages } = await SecurityScanner
+            .scan( { filePath } )
+        if( scanStatus === false ) {
+            const error = new Error( scanMessages.join( '; ' ) )
+            error.scanMessages = scanMessages
+
+            throw error
+        }
+
         const baseUrl = pathToFileURL( filePath ).href
         // bustCache: append a unique query so the ESM loader re-imports a changed
         // module (schema development, grading re-runs). Default false = cached.

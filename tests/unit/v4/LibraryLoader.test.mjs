@@ -27,11 +27,26 @@ describe( 'LibraryLoader', () => {
         } )
 
 
-        test( 'loads an allowed library', async () => {
+        test( 'loads an allowed library from the given base', async () => {
             const { libraries } = await LibraryLoader
-                .load( { requiredLibraries: [ 'zod' ], allowlist: [ 'zod' ] } )
+                .load( { requiredLibraries: [ 'fallbackcjs' ], allowlist: [ 'fallbackcjs' ], resolveBases: [ fallbackBase ] } )
 
-            expect( libraries['zod'] ).toBeDefined()
+            expect( libraries['fallbackcjs'] ).toBeDefined()
+        } )
+
+
+        test( 'throws LIB-003 when a package is required but no base is given', async () => {
+            await expect(
+                LibraryLoader.load( { requiredLibraries: [ 'zod' ], allowlist: [ 'zod' ] } )
+            ).rejects.toThrow( 'LIB-003' )
+        } )
+
+
+        test( 'needs no base when only allowed Node built-ins are required', async () => {
+            const { libraries } = await LibraryLoader
+                .load( { requiredLibraries: [ 'zlib', 'crypto' ], allowlist: null } )
+
+            expect( typeof libraries[ 'crypto' ].createHash ).toBe( 'function' )
         } )
 
 
@@ -45,13 +60,25 @@ describe( 'LibraryLoader', () => {
         } )
 
 
-        test( 'throws SEC020 for library not in default allowlist', async () => {
+        test( 'without a caller allowlist, a package missing from the bases is not resolvable', async () => {
             await expect(
                 LibraryLoader.load( {
                     requiredLibraries: [ 'unknown-lib' ],
-                    allowlist: null
+                    allowlist: null,
+                    resolveBases: [ '/no/such/base' ]
                 } )
-            ).rejects.toThrow( 'SEC020' )
+            ).rejects.toThrow( 'not resolvable from any base' )
+        } )
+
+
+        test( 'without a caller allowlist, a package installed in the base loads (folder presence is the gate)', async () => {
+            const { libraries } = await LibraryLoader.load( {
+                requiredLibraries: [ 'fallbackcjs' ],
+                allowlist: null,
+                resolveBases: [ fallbackBase ]
+            } )
+
+            expect( libraries[ 'fallbackcjs' ].marker ).toBe( 'loaded-via-createRequire-fallback' )
         } )
 
 
@@ -86,10 +113,11 @@ describe( 'LibraryLoader', () => {
         } )
 
 
-        test( 'allowlist check stays in front of the createRequire fallback (fail-closed)', async () => {
+        test( 'a caller allowlist stays in front of resolution and narrows it (fail-closed)', async () => {
             await expect(
                 LibraryLoader.load( {
                     requiredLibraries: [ 'fallbackcjs' ],
+                    allowlist: [ 'other-lib' ],
                     resolveBase: fallbackBase
                 } )
             ).rejects.toThrow( 'SEC020' )
@@ -487,13 +515,100 @@ describe( 'LibraryLoader', () => {
 
         test( 'allows merged extra library to be loaded via load()', async () => {
             const { allowlist } = LibraryLoader.mergeAllowlist( {
-                extraAllowlist: [ 'zod' ]
+                extraAllowlist: [ 'fallbackcjs' ]
             } )
 
             const { libraries } = await LibraryLoader
-                .load( { requiredLibraries: [ 'zod' ], allowlist } )
+                .load( { requiredLibraries: [ 'fallbackcjs' ], allowlist, resolveBases: [ fallbackBase ] } )
 
-            expect( libraries['zod'] ).toBeDefined()
+            expect( libraries['fallbackcjs'] ).toBeDefined()
+        } )
+    } )
+
+
+    // Node built-ins are always present, so folder presence cannot gate them. Core decides
+    // by name on every load path; a base outside core's tree proves nothing leaks in.
+    describe( 'Node built-ins — core decides on every load path', () => {
+        const noBase = '/no/such/base'
+
+
+        test( 'resolveExternal rejects child_process with SEC020', async () => {
+            await expect(
+                LibraryLoader.resolveExternal( { requiredLibraries: [ 'child_process' ], resolveBases: [ noBase ] } )
+            ).rejects.toThrow( 'SEC020: Node built-in module "child_process"' )
+        } )
+
+
+        test( 'resolveExternal rejects fs with and without the node: prefix', async () => {
+            const error = await LibraryLoader
+                .resolveExternal( { requiredLibraries: [ 'fs', 'node:fs' ], resolveBases: [ noBase ] } )
+                .catch( ( err ) => err )
+
+            expect( error.message ).toContain( '"fs"' )
+            expect( error.message ).toContain( '"node:fs"' )
+        } )
+
+
+        test( 'resolveExternal rejects https and tls (own network stack, not on the list)', async () => {
+            const error = await LibraryLoader
+                .resolveExternal( { requiredLibraries: [ 'https', 'tls' ], resolveBases: [ noBase ] } )
+                .catch( ( err ) => err )
+
+            expect( error.message ).toContain( 'SEC020' )
+            expect( error.message ).toContain( '"https"' )
+            expect( error.message ).toContain( '"tls"' )
+        } )
+
+
+        test( 'resolveExternal loads an allowed built-in from the runtime, not from a base', async () => {
+            const { libraries } = await LibraryLoader
+                .resolveExternal( { requiredLibraries: [ 'zlib', 'node:crypto' ], resolveBases: [ noBase ] } )
+
+            expect( typeof libraries[ 'zlib' ].inflateRaw ).toBe( 'function' )
+            expect( typeof libraries[ 'node:crypto' ].createHash ).toBe( 'function' )
+        } )
+
+
+        test( 'load() rejects child_process even when the caller allowlist names it', async () => {
+            await expect(
+                LibraryLoader.load( {
+                    requiredLibraries: [ 'child_process' ],
+                    allowlist: [ 'child_process' ],
+                    resolveBases: [ noBase ]
+                } )
+            ).rejects.toThrow( 'SEC020: Node built-in module "child_process"' )
+        } )
+
+
+        test( 'load() loads an allowed built-in on the default allowlist', async () => {
+            const { libraries } = await LibraryLoader
+                .load( { requiredLibraries: [ 'zlib' ], resolveBases: [ noBase ] } )
+
+            expect( typeof libraries[ 'zlib' ].inflateRaw ).toBe( 'function' )
+        } )
+
+
+        test( 'load() no longer resolves a package from core\'s own node_modules', async () => {
+            // zod is installed in core's node_modules. With the bare import() gone, a base
+            // that does not hold it cannot load it.
+            await expect(
+                LibraryLoader.load( {
+                    requiredLibraries: [ 'zod' ],
+                    allowlist: [ 'zod' ],
+                    resolveBases: [ noBase ]
+                } )
+            ).rejects.toThrow( 'not resolvable from any base' )
+        } )
+
+
+        test( 'probe reports a forbidden built-in under loadFailed with SEC020', async () => {
+            const { ok, notInstalled, loadFailed } = await LibraryLoader
+                .probe( { requiredLibraries: [ 'child_process', 'zlib' ], resolveBases: [ noBase ] } )
+
+            expect( ok ).toEqual( [ 'zlib' ] )
+            expect( notInstalled ).toEqual( [] )
+            expect( loadFailed[ 0 ][ 'lib' ] ).toBe( 'child_process' )
+            expect( loadFailed[ 0 ][ 'reason' ] ).toContain( 'SEC020' )
         } )
     } )
 } )

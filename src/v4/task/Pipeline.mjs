@@ -9,7 +9,6 @@
  * For more information, see LICENSE.md and DISCLAIMER.md in the repo root.
  */
 
-import { SecurityScanner } from './SecurityScanner.mjs'
 import { SchemaLoader } from './SchemaLoader.mjs'
 import { MainValidator } from './MainValidator.mjs'
 import { SharedListResolver } from './SharedListResolver.mjs'
@@ -44,7 +43,6 @@ class Pipeline {
         prefillTimeout,
         fetchFn,
         userParams,
-        skipScan = false,
         stages,
         strict = false,
         bustCache = false
@@ -53,33 +51,32 @@ class Pipeline {
 
         // CLI<->core load contract (Memo 152 / PRD-008, B-08). Every switch is an
         // explicit, documented option — no hidden defaults:
-        //   stages    — per-stage toggles (scan/skills/prefill/resources/selections),
-        //               each defaults to ON; Light-Mode passes them OFF.
-        //   skipScan  — the single scan switch (PRD-007); skipScan:true == scan OFF.
+        //   stages    — per-stage toggles (skills/prefill/resources/selections),
+        //               each defaults to ON; Light-Mode passes them OFF. The security
+        //               scan is not a stage: SchemaLoader runs it on every load.
         //   strict    — fail-loud coded errors (LST-001/HND-001/LIB-001) instead of
         //               silent PIPE-WARN degradation (F17=A / Memo 149).
         //   bustCache — force a fresh module import of the schema file.
         //   resolveBases[] / libraries — Memo-150 ordered library resolution or a
         //               pre-resolved injection (core stays env-free).
-        const effectiveStages = Pipeline.#resolveStages( { stages, skipScan } )
+        const effectiveStages = Pipeline.#resolveStages( { stages } )
 
-        // Schritt 1: SecurityScanner (trusted loads skip the scan; default = scan on)
-        if( effectiveStages.scan ) {
-            const { status: scanStatus, messages: scanMessages } = await SecurityScanner
-                .scan( { filePath } )
-
-            if( !scanStatus ) {
-                return Pipeline.#buildResult( {
-                    status: false,
-                    messages: scanMessages,
-                    warnings
-                } )
+        // Schritt 1+2: SchemaLoader — security scan, then import()
+        let loaded
+        try {
+            loaded = await SchemaLoader
+                .load( { filePath, bustCache } )
+        } catch( error ) {
+            if( Array.isArray( error.scanMessages ) === false ) {
+                throw error
             }
-        }
 
-        // Schritt 2: SchemaLoader
-        const loaded = await SchemaLoader
-            .load( { filePath, bustCache } )
+            return Pipeline.#buildResult( {
+                status: false,
+                messages: error.scanMessages,
+                warnings
+            } )
+        }
 
         if( loaded[ 'messages' ] && loaded[ 'messages' ].length > 0 ) {
             loaded[ 'messages' ]
@@ -292,16 +289,11 @@ class Pipeline {
     }
 
 
-    static #resolveStages( { stages, skipScan } ) {
+    static #resolveStages( { stages } ) {
         const provided = stages === undefined || stages === null ? {} : stages
         const flag = ( key ) => provided[ key ] === undefined ? true : provided[ key ] === true
 
-        // skipScan is the single scan switch: skipScan:true forces the scan stage off,
-        // otherwise the explicit stages.scan toggle (default on) decides.
-        const scan = skipScan === true ? false : flag( 'scan' )
-
         return {
-            scan,
             skills: flag( 'skills' ),
             prefill: flag( 'prefill' ),
             resources: flag( 'resources' ),
