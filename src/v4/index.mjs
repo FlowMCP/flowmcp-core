@@ -33,6 +33,7 @@ export { ResourceDuckDbManager } from './task/ResourceDuckDbManager.mjs'
 // Memo 152 / PRD-006 — modules moved from the v2 tree into the v4-only core
 export { SecurityScanner } from './task/SecurityScanner.mjs'
 export { SchemaLoader } from './task/SchemaLoader.mjs'
+export { ScannedImport } from './task/ScannedImport.mjs'
 export { SharedListResolver } from './task/SharedListResolver.mjs'
 export { LibraryLoader } from './task/LibraryLoader.mjs'
 export { HandlerFactory } from './task/HandlerFactory.mjs'

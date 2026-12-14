@@ -112,6 +112,7 @@ The v4 API is exported via `flowmcp-core/v4`. Each module is a focused, static c
 | `AgentManifestValidator` | `validate({ manifest })` |
 | `IdResolver` | `resolve({ reference, catalog })` |
 | `LibraryLoader` | `load({ requiredLibraries, resolveBases, allowlist })`, `resolveExternal({ requiredLibraries, resolveBases })`, `probe({ requiredLibraries, resolveBases })`, `getDefaultAllowlist()`, `mergeAllowlist({ extraAllowlist })` |
+| `ScannedImport` | `load({ filePath, profile })` — scans (`schema` or the stricter `list` profile), then `import()`; throws with `scanMessages` |
 | `ResourceDatabaseManager` | `initialize({ resources, schemaRef, schemaDir })` |
 
 ### Pipeline.load() Return Shape
