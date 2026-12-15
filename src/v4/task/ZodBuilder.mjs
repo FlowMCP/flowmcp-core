@@ -25,16 +25,78 @@ class ZodBuilder {
             } )
             .reduce( ( acc, param ) => {
                 const { position: { key }, z: { primitive, options } } = param
-                let _interface = ZodBuilder
-                    .#insertPrimitive( { primitive } )
+                const { typedArray } = ZodBuilder
+                    .#readTypedArray( { primitive } )
+                let _interface = typedArray !== null
+                    ? typedArray
+                    : ZodBuilder.#insertPrimitive( { primitive } )
                 _interface = ZodBuilder
-                    .#insertOptions( { _interface, 'options': options || [] } )
+                    .#insertOptions( { _interface, 'options': options || [], 'isTypedArray': typedArray !== null } )
                 acc[ key ] = _interface
 
                 return acc
             }, {} )
 
         return zodSchema
+    }
+
+
+    // Opt-in element type for lists: array(number()), array(object()), array(enum(a,b)) and
+    // nested lists such as array(array(number())). A bare array() keeps its former meaning
+    // (a list of strings), so schemas written without an element type behave as before.
+    static #readTypedArray( { primitive } ) {
+        const match = /^array\((.*\S.*)\)$/.exec( String( primitive ).trim() )
+
+        if( match === null ) {
+            return { 'typedArray': null }
+        }
+
+        const { element } = ZodBuilder
+            .#insertElement( { 'elementPrimitive': match[ 1 ].trim(), primitive } )
+
+        return { 'typedArray': z.array( element ) }
+    }
+
+
+    static #insertElement( { elementPrimitive, primitive } ) {
+        const scalars = [
+            [ 'string()',  () => z.string()                          ],
+            [ 'number()',  () => z.number()                          ],
+            [ 'boolean()', () => z.boolean()                         ],
+            // Unlike a top-level object(), an object inside a list keeps its keys: a list of
+            // objects whose keys were stripped would carry no information.
+            [ 'object()',  () => z.record( z.string(), z.unknown() ) ]
+        ]
+        const scalar = scalars
+            .find( ( [ name ] ) => name === elementPrimitive )
+
+        if( scalar !== undefined ) {
+            return { 'element': scalar[ 1 ]() }
+        }
+
+        if( /^enum\(.+\)$/.test( elementPrimitive ) ) {
+            const values = elementPrimitive
+                .slice( 5, -1 )
+                .split( ',' )
+                .map( ( item ) => item.trim() )
+
+            if( values.some( ( item ) => item.length === 0 ) ) {
+                throw new Error( `Invalid enum element in ${primitive}: empty value` )
+            }
+
+            return { 'element': z.enum( values ) }
+        }
+
+        const nested = /^array\((.*\S.*)\)$/.exec( elementPrimitive )
+
+        if( nested !== null ) {
+            const { element } = ZodBuilder
+                .#insertElement( { 'elementPrimitive': nested[ 1 ].trim(), primitive } )
+
+            return { 'element': z.array( element ) }
+        }
+
+        throw new Error( `Invalid array element type in ${primitive}: expected string(), number(), boolean(), object(), enum(...) or array(...)` )
     }
 
 
@@ -77,7 +139,7 @@ class ZodBuilder {
     }
 
 
-    static #insertOptions( { _interface, options } ) {
+    static #insertOptions( { _interface, options, isTypedArray } ) {
         // Memo 152 / PRD-028 (A-15 serve smoke) — apply base-type CONSTRAINTS (min/max/length/regex)
         // BEFORE the WRAPPERS (optional, then default), regardless of the order the schema declares
         // them in. `.optional()` / `.default()` return ZodOptional / ZodDefault wrappers that do NOT
@@ -89,6 +151,12 @@ class ZodBuilder {
         const ordered = ZodBuilder.#orderOptions( { options } )
         const result = ordered
             .reduce( ( acc, option ) => {
+                if( isTypedArray === true && option.startsWith( 'default(' ) ) {
+                    const { value } = ZodBuilder.#readListDefault( { '_interface': acc, option } )
+
+                    return acc.default( value )
+                }
+
                 const updated = ZodBuilder
                     .#insertOption( { '_interface': acc, option } )
 
@@ -96,6 +164,22 @@ class ZodBuilder {
             }, _interface )
 
         return result
+    }
+
+
+    // The default of a list with an element type is written as a JSON list, e.g.
+    // default([600]) or default(["distance","duration"]), and must fit the element type.
+    static #readListDefault( { _interface, option } ) {
+        const raw = option.slice( 'default('.length, -1 ).trim()
+        const value = ( () => {
+            try { return JSON.parse( raw ) } catch( error ) { return undefined }
+        } )()
+
+        if( Array.isArray( value ) === false || _interface.safeParse( value )[ 'success' ] === false ) {
+            throw new Error( `Invalid default for a typed array: ${option} (expected a JSON list matching the element type, e.g. default([1,2]))` )
+        }
+
+        return { value }
     }
 
 
