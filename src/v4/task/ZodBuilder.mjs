@@ -41,6 +41,10 @@ class ZodBuilder {
     }
 
 
+    // A list may hold lists (e.g. coordinate pairs), but no deeper than two levels.
+    static #maxArrayDepth = 2
+
+
     // Opt-in element type for lists: array(number()), array(object()), array(enum(a,b)) and
     // nested lists such as array(array(number())). A bare array() keeps its former meaning
     // (a list of strings), so schemas written without an element type behave as before.
@@ -52,13 +56,13 @@ class ZodBuilder {
         }
 
         const { element } = ZodBuilder
-            .#insertElement( { 'elementPrimitive': match[ 1 ].trim(), primitive } )
+            .#insertElement( { 'elementPrimitive': match[ 1 ].trim(), primitive, 'depth': 1 } )
 
         return { 'typedArray': z.array( element ) }
     }
 
 
-    static #insertElement( { elementPrimitive, primitive } ) {
+    static #insertElement( { elementPrimitive, primitive, depth } ) {
         const scalars = [
             [ 'string()',  () => z.string()                          ],
             [ 'number()',  () => z.number()                          ],
@@ -90,8 +94,12 @@ class ZodBuilder {
         const nested = /^array\((.*\S.*)\)$/.exec( elementPrimitive )
 
         if( nested !== null ) {
+            if( depth + 1 > ZodBuilder.#maxArrayDepth ) {
+                throw new Error( `Invalid array element type in ${primitive}: lists nest at most ${ZodBuilder.#maxArrayDepth} levels deep` )
+            }
+
             const { element } = ZodBuilder
-                .#insertElement( { 'elementPrimitive': nested[ 1 ].trim(), primitive } )
+                .#insertElement( { 'elementPrimitive': nested[ 1 ].trim(), primitive, 'depth': depth + 1 } )
 
             return { 'element': z.array( element ) }
         }

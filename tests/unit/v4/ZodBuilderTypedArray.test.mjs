@@ -118,6 +118,11 @@ describe( 'ZodBuilder typed arrays — refused forms', () => {
     } )
 
 
+    it( 'throws on lists nested deeper than two levels', () => {
+        expect( () => buildSchema( { 'key': 'cube', 'primitive': 'array(array(array(number())))' } ) ).toThrow( 'at most 2 levels deep' )
+    } )
+
+
     it( 'throws on an empty enum value inside the list', () => {
         expect( () => buildSchema( { 'key': 'ids', 'primitive': 'array(enum(a,,b))' } ) ).toThrow( 'empty value' )
     } )
