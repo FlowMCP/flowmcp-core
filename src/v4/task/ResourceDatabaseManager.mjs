@@ -10,10 +10,10 @@
  */
 
 import Database from 'better-sqlite3'
-import { existsSync, copyFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { constants, copyFileSync, existsSync, readdirSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { ResourceDuckDbManager } from './ResourceDuckDbManager.mjs'
+import { ResourcePlaces } from './ResourcePlaces.mjs'
 
 
 class ResourceDatabaseManager {
@@ -87,12 +87,18 @@ class ResourceDatabaseManager {
                     return
                 }
 
-                const { resolvedPath } = ResourceDatabaseManager.resolvePath( {
+                const { resolvedPath, error: placeError } = ResourceDatabaseManager.resolvePath( {
                     origin: resourceDef['origin'],
                     name: resourceDef['name'],
                     schemaDir,
                     database: resourceDef['database']
                 } )
+
+                if( placeError !== null ) {
+                    messages.push( `Resource "${resourceName}": ${placeError}` )
+
+                    return
+                }
 
                 const mode = resourceDef['mode'] === undefined ? 'in-memory' : resourceDef['mode']
                 const { db, error } = ResourceDatabaseManager.#connect( { databasePath: resolvedPath, mode } )
@@ -121,14 +127,20 @@ class ResourceDatabaseManager {
         const sourceUrl = safeEntry === null || safeEntry['sourceUrl'] === undefined
             ? null
             : safeEntry['sourceUrl']
+        const databasePath = safeEntry === null ? null : safeEntry['databasePath']
 
-        return { db, mode, sourceUrl }
+        return { db, mode, sourceUrl, databasePath }
     }
 
 
     static openTransient( { database, origin, name, schemaDir, mode } ) {
         const resolvedMode = mode === undefined ? 'in-memory' : mode
-        const { resolvedPath } = ResourceDatabaseManager.resolvePath( { origin, name, schemaDir, database } )
+        const { resolvedPath, error: placeError } = ResourceDatabaseManager.resolvePath( { origin, name, schemaDir, database } )
+
+        if( placeError !== null ) {
+            return { db: null, error: placeError, mode: resolvedMode, databasePath: null }
+        }
+
         const { db, error } = ResourceDatabaseManager.#connect( { databasePath: resolvedPath, mode: resolvedMode } )
 
         return { db, error, mode: resolvedMode, databasePath: resolvedPath }
@@ -165,66 +177,45 @@ class ResourceDatabaseManager {
 
     static createBackupIfNeeded( { databasePath } ) {
         if( ResourceDatabaseManager.#backupCreated.has( databasePath ) ) {
-            return { created: false }
+            return { created: false, backupPath: null, error: null }
         }
 
         if( !existsSync( databasePath ) ) {
-            return { created: false }
+            return { created: false, backupPath: null, error: `RES033: database "${databasePath}" not found, nothing was written` }
         }
 
-        const backupPath = `${databasePath}.bak`
-        copyFileSync( databasePath, backupPath )
-        ResourceDatabaseManager.#backupCreated.add( databasePath )
+        try {
+            const prefix = `${basename( databasePath )}.backup-`
+            const numbers = readdirSync( dirname( databasePath ) )
+                .filter( ( entry ) => entry.startsWith( prefix ) )
+                .map( ( entry ) => entry.slice( prefix.length ).match( /^(\d+)-/ ) )
+                .filter( ( match ) => match !== null )
+                .map( ( match ) => Number( match[ 1 ] ) )
+            const next = numbers.reduce( ( highest, number ) => Math.max( highest, number ), 0 ) + 1
+            const stamp = new Date()
+                .toISOString()
+                .replace( /\.\d{3}Z$/, 'Z' )
+                .replaceAll( ':', '-' )
+            const backupPath = `${databasePath}.backup-${String( next ).padStart( 3, '0' )}-${stamp}`
+            copyFileSync( databasePath, backupPath, constants.COPYFILE_EXCL )
+            ResourceDatabaseManager.#backupCreated.add( databasePath )
 
-        return { created: true }
+            return { created: true, backupPath, error: null }
+        } catch( err ) {
+            return { created: false, backupPath: null, error: `RES047: backup of "${databasePath}" failed, nothing was written: ${err.message}` }
+        }
+    }
+
+
+    static setPlaces( { home, cwd } ) {
+        return ResourcePlaces.set( { home, cwd } )
     }
 
 
     static resolvePath( { origin, name, schemaDir, database } ) {
-        if( database ) {
-            if( database.startsWith( '~/' ) ) {
-                const resolved = database.replace( '~', homedir() )
+        const filled = typeof database === 'string' && database.length > 0 ? database : undefined
 
-                return { resolvedPath: resolved }
-            }
-
-            return { resolvedPath: database }
-        }
-
-        const basisFolder = ResourceDatabaseManager.#basisFolder
-
-        const resolvers = {
-            'inline': () => {
-                const resolvedPath = join( schemaDir === undefined ? '.' : schemaDir, 'resources', name )
-
-                return resolvedPath
-            },
-            'project': () => {
-                const resolvedPath = join( process.cwd(), `.${basisFolder}`, 'resources', name )
-
-                return resolvedPath
-            },
-            'global': () => {
-                const resolvedPath = join( homedir(), `.${basisFolder}`, 'resources', name )
-
-                return resolvedPath
-            }
-        }
-
-        const resolver = resolvers[ origin ]
-
-        if( !resolver ) {
-            const warning = origin
-                ? `ResourceDatabaseManager: Unknown origin "${origin}" — using name as fallback path`
-                : null
-            const fallback = name === undefined ? '' : name
-
-            return { resolvedPath: fallback, warning }
-        }
-
-        const resolvedPath = resolver()
-
-        return { resolvedPath }
+        return ResourcePlaces.resolve( { database: filled, origin, name, schemaDir, basisFolder: ResourceDatabaseManager.#basisFolder } )
     }
 
 
@@ -278,9 +269,12 @@ class ResourceDatabaseManager {
 
     static #connect( { databasePath, mode } ) {
         try {
+            if( existsSync( databasePath ) === false ) {
+                return { db: null, error: `RES033: database "${databasePath}" not found; the core never creates a database, create it first` }
+            }
+
             if( mode === 'file-based' ) {
-                const db = new Database( databasePath )
-                db.pragma( 'journal_mode = WAL' )
+                const db = new Database( databasePath, { fileMustExist: true } )
 
                 return { db, error: null }
             }

@@ -2,8 +2,8 @@ import { describe, test, expect, beforeAll, afterAll } from '@jest/globals'
 import { FlowMCP } from '../../../src/v4/index.mjs'
 import { ResourceDatabaseManager } from '../../../src/v4/task/ResourceDatabaseManager.mjs'
 import Database from 'better-sqlite3'
-import { mkdirSync, rmSync, existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, rmSync, existsSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 
 
@@ -116,8 +116,12 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
                 handlerMap: {}
             } )
 
+            const backups = readdirSync( dirname( fileDbPath ) )
+                .filter( ( entry ) => /\.backup-001-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/.test( entry ) )
+
             expect( struct[ 'status' ] ).toBe( true )
-            expect( existsSync( `${fileDbPath}.bak` ) ).toBe( true )
+            expect( existsSync( `${fileDbPath}.bak` ) ).toBe( false )
+            expect( backups.length ).toBe( 1 )
         } )
     } )
 

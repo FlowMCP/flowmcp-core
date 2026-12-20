@@ -10,7 +10,8 @@
  */
 
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
+
+import { ResourcePlaces } from './ResourcePlaces.mjs'
 
 
 // DuckDB resource source (source: 'duckdb'). Counterpart of ResourceDatabaseManager
@@ -31,16 +32,17 @@ class ResourceDuckDbManager {
 
 
     static resolvePath( { database } ) {
-        const resolvedPath = database.startsWith( '~/' )
-            ? database.replace( '~', homedir() )
-            : database
-
-        return { resolvedPath }
+        return ResourcePlaces.resolve( { database, origin: null, name: database, schemaDir: null, basisFolder: null } )
     }
 
 
     static checkFile( { database } ) {
-        const { resolvedPath } = ResourceDuckDbManager.resolvePath( { database } )
+        const { resolvedPath, error: placeError } = ResourceDuckDbManager.resolvePath( { database } )
+
+        if( placeError !== null ) {
+            return { error: placeError }
+        }
+
         const exists = existsSync( resolvedPath )
         const error = exists
             ? null
@@ -80,7 +82,12 @@ class ResourceDuckDbManager {
 
 
     static async #getConnection( { duckdb, database } ) {
-        const { resolvedPath } = ResourceDuckDbManager.resolvePath( { database } )
+        const { resolvedPath, error: placeError } = ResourceDuckDbManager.resolvePath( { database } )
+
+        if( placeError !== null ) {
+            throw new Error( placeError )
+        }
+
         const cached = ResourceDuckDbManager.#instances.get( resolvedPath )
 
         if( cached !== undefined ) {

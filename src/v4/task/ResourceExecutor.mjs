@@ -105,7 +105,14 @@ class ResourceExecutor {
             data: null
         }
 
-        const { resolvedPath } = ResourceExecutor.#resolveMarkdownPath( { resourceDefinition } )
+        const { resolvedPath, error: placeError } = ResourceExecutor.#resolveMarkdownPath( { resourceDefinition } )
+
+        if( placeError !== null ) {
+            struct['status'] = false
+            struct['messages'].push( placeError )
+
+            return { struct }
+        }
 
         let content = null
 
@@ -167,9 +174,9 @@ class ResourceExecutor {
 
     static #resolveMarkdownPath( { resourceDefinition } ) {
         const { origin, name, schemaDir } = resourceDefinition
-        const { resolvedPath } = ResourceDatabaseManager.resolvePath( { origin, name, schemaDir } )
+        const { resolvedPath, error } = ResourceDatabaseManager.resolvePath( { origin, name, schemaDir } )
 
-        return { resolvedPath }
+        return { resolvedPath, error }
     }
 
 
@@ -208,6 +215,7 @@ class ResourceExecutor {
             const result = ResourceDatabaseManager.getConnection( { schemaRef, resourceName } )
             db = result['db']
             connectionMode = result['mode'] || mode
+            databasePath = result['databasePath']
         }
 
         if( !db ) {
@@ -500,7 +508,14 @@ class ResourceExecutor {
             const isWrite = ResourceExecutor.#isWriteStatement( { sql: trimmed } )
 
             if( isWrite ) {
-                ResourceDatabaseManager.createBackupIfNeeded( { databasePath } )
+                const { error: backupError } = ResourceDatabaseManager.createBackupIfNeeded( { databasePath } )
+
+                if( backupError !== null ) {
+                    struct['status'] = false
+                    struct['messages'].push( backupError )
+
+                    return { struct }
+                }
             }
         }
 

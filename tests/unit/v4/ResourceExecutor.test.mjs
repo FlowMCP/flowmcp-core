@@ -209,7 +209,7 @@ describe( 'ResourceExecutor', () => {
 
             const hasFileError = struct['messages']
                 .some( ( msg ) => {
-                    const match = msg.includes( 'Failed to open database' ) || msg.includes( 'Database file not found' )
+                    const match = msg.startsWith( 'RES033:' ) && msg.includes( 'never creates a database' )
 
                     return match
                 } )

@@ -1,7 +1,7 @@
 import { describe, test, expect, afterAll } from '@jest/globals'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { mkdtempSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import Database from 'better-sqlite3'
 
@@ -111,7 +111,7 @@ describe( 'PRD-027 Becomes-live-Set — E2E through Pipeline.load (package v4 su
 
 
 describe( 'PRD-027 v4 ResourceDatabaseManager — write-time backup path (createBackupIfNeeded)', () => {
-    test( 'a file-based write through ResourceExecutor creates a .bak snapshot, no TypeError', async () => {
+    test( 'a file-based write through ResourceExecutor creates a numbered, stamped backup, no TypeError', async () => {
         const dir = mkdtempSync( join( tmpdir(), 'flowmcp-rdm-e2e-' ) )
         tempDirs.push( dir )
         const dbPath = join( dir, 'contracts.db' )
@@ -140,9 +140,12 @@ describe( 'PRD-027 v4 ResourceDatabaseManager — write-time backup path (create
             schemaRef: 'rdmbackup'
         } )
 
+        const backups = readdirSync( dir )
+            .filter( ( entry ) => /^contracts\.db\.backup-001-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/.test( entry ) )
+
         expect( struct[ 'status' ] ).toBe( true )
-        // The write triggered a one-time backup at <db>.bak.
-        expect( existsSync( `${dbPath}.bak` ) ).toBe( true )
+        expect( existsSync( `${dbPath}.bak` ) ).toBe( false )
+        expect( backups.length ).toBe( 1 )
     } )
 } )
 
