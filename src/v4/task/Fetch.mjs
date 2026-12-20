@@ -14,7 +14,47 @@ import util from 'util'
 
 
 class Fetch {
-    static async execute( { main, handlerMap, userParams, serverParams, routeName } ) {
+    static async execute( { main, handlerMap, userParams, serverParams, routeName, timeout } ) {
+        const { status: timeoutValid, message: timeoutMessage } = Fetch
+            .validateTimeout( { timeout } )
+        if( !timeoutValid ) {
+            throw new Error( `Fetch.execute: ${timeoutMessage}` )
+        }
+
+        const controller = new AbortController()
+        let timer = null
+        const expired = new Promise( ( resolve ) => {
+            timer = setTimeout( () => {
+                controller.abort()
+                const struct = { status: false, messages: [ `Timeout: no answer within ${timeout} ms` ], data: null, dataAsString: null }
+                resolve( { struct } )
+            }, timeout )
+        } )
+
+        try {
+            return await Promise.race( [
+                Fetch.#run( { main, handlerMap, userParams, serverParams, routeName, 'signal': controller.signal } ),
+                expired
+            ] )
+        } finally {
+            clearTimeout( timer )
+        }
+    }
+
+
+    static validateTimeout( { timeout } ) {
+        if( timeout === undefined || timeout === null ) {
+            return { status: false, message: `'timeout' is required (no default)` }
+        }
+        if( typeof timeout !== 'number' || !Number.isInteger( timeout ) || timeout <= 0 ) {
+            return { status: false, message: `'timeout' must be a positive whole number of milliseconds, got ${timeout}` }
+        }
+
+        return { status: true, message: null }
+    }
+
+
+    static async #run( { main, handlerMap, userParams, serverParams, routeName, signal } ) {
         let struct = {
             status: true,
             messages: [],
@@ -64,7 +104,7 @@ class Fetch {
             try {
                 const result = await effectiveHandler['executeRequest']( {
                     struct,
-                    payload: { ...payload, userParams, serverParams }
+                    payload: { ...payload, userParams, serverParams, signal }
                 } )
 
                 if( result['struct'] ) {
@@ -81,7 +121,7 @@ class Fetch {
             }
         } else {
             struct = await Fetch
-                .#executeRequest( { struct, payload } )
+                .#executeRequest( { struct, payload, signal } )
         }
 
         if( !struct['status'] ) {
@@ -200,11 +240,11 @@ class Fetch {
     }
 
 
-    static async #executeRequest( { struct, payload } ) {
+    static async #executeRequest( { struct, payload, signal } ) {
         const { method, url, headers, body } = payload
 
         try {
-            const fetchOptions = { method, headers }
+            const fetchOptions = { method, headers, signal }
 
             if( method === 'POST' || method === 'PUT' ) {
                 fetchOptions['headers'] = {

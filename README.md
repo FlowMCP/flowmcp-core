@@ -272,7 +272,7 @@ Every answer that leaves core through `FlowMCP.fetch` or `FlowMCP.executeResourc
 
 ```js
 const { toolName, description, zod, func } = FlowMCP
-    .prepareServerTool( { main, handlerMap, serverParams, routeName } )
+    .prepareServerTool( { main, handlerMap, serverParams, routeName, timeout: 60000 } )
 
 server.registerTool( toolName, { description, inputSchema: zod }, async ( args ) => {
     const { content, isError } = FlowMCP.formatToolResult( await func( args ) )
@@ -282,6 +282,14 @@ server.registerTool( toolName, { description, inputSchema: zod }, async ( args )
 ```
 
 `content` holds the data as the first text block and, when there are any, the messages as a second text block (`{"messages":[...]}`); on failure it holds only the messages, and `isError` is `true`.
+
+### Time limit per tool call
+
+`FlowMCP.fetch( { …, timeout } )` and `FlowMCP.prepareServerTool( { …, timeout } )` require `timeout`, a positive whole number of milliseconds. There is no default: the host decides how long a tool may take. A missing or invalid value throws at once.
+
+- A standard request gets an abort signal and is cancelled when the time is up.
+- A handler with `executeRequest` finds the same signal as `payload.signal`; pass it on (`fetch( url, { signal: payload.signal } )`) so its own requests are cancelled too.
+- When the time is up, the call answers `status: false` with the message `Timeout: no answer within <timeout> ms`, even if a handler ignores the signal.
 
 Every `import()` returns a frozen, strict view: reading a name that does not exist throws `ENVM-060` instead of returning `undefined`. Test optional keys with `in`. The resources folder is chosen by the loader (`Pipeline.load( { resourcesFolder } )` or `FlowMCP.createHandlers( { resourcesFolder } )`), never by the schema. Factories that ignore `environmentManager` keep working unchanged.
 

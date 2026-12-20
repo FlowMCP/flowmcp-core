@@ -4,6 +4,10 @@ All notable changes to flowmcp-core are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+### Changed (BREAKING) — every tool call has a time limit
+- `FlowMCP.fetch` and `FlowMCP.prepareServerTool` require `timeout` (positive whole milliseconds, no default). A missing or invalid value throws. Before, a request or a handler that never answered kept the call open forever; a grading run stood still for more than ten minutes on one namespace.
+- A standard request is cancelled through an abort signal. `executeRequest` handlers receive the signal as `payload.signal`. When the time is up the call answers `status: false` with `Timeout: no answer within <timeout> ms`, also when a handler ignores the signal.
+
 ### Changed (BREAKING) — core never decides a place on disk
 - The host sets the resource places once: `ResourceDatabaseManager.setPlaces( { home, cwd } )`, both absolute. Core no longer reads `process.cwd()` or `os.homedir()` for resources. Without places, `project` and `global` resources, a relative `database` path and `~/` fail with `RES046` instead of resolving against the folder the process was started in or the real home. An `inline` resource needs an absolute `schemaDir`; an unknown `origin` is `RES026` (no more fallback path). The same rule holds for DuckDB (`~/`).
 - A SQLite database is never created by core. Opening a missing file (also in `file-based` mode) answers `RES033` and leaves the disk unchanged; `new Database( path )` used to create an empty file plus `-wal`/`-shm` silently. Core no longer switches a database to `journal_mode = WAL` on open.

@@ -47,9 +47,9 @@ class FlowMCP {
     }
 
 
-    static async fetch( { main, handlerMap, userParams, serverParams, routeName } ) {
+    static async fetch( { main, handlerMap, userParams, serverParams, routeName, timeout } ) {
         const { struct } = await Fetch
-            .execute( { main, handlerMap, userParams, serverParams, routeName } )
+            .execute( { main, handlerMap, userParams, serverParams, routeName, timeout } )
         const { struct: redacted } = HomeRedaction.struct( { struct } )
 
         return redacted
@@ -121,7 +121,13 @@ class FlowMCP {
     }
 
 
-    static prepareServerTool( { main, handlerMap, serverParams, routeName, source = null, disambiguate = false } ) {
+    static prepareServerTool( { main, handlerMap, serverParams, routeName, timeout, source = null, disambiguate = false } ) {
+        const { status: timeoutValid, message: timeoutMessage } = Fetch
+            .validateTimeout( { timeout } )
+        if( !timeoutValid ) {
+            throw new Error( `FlowMCP.prepareServerTool: ${timeoutMessage}` )
+        }
+
         const namespace = main[ 'namespace' ] || 'unknown'
         const routes = main[ 'tools' ] || {}
         const routeConfig = routes[ routeName ]
@@ -140,7 +146,8 @@ class FlowMCP {
                 handlerMap,
                 userParams,
                 serverParams,
-                routeName
+                routeName,
+                timeout
             } )
 
             const { status, messages, data, dataAsString } = fetchResult

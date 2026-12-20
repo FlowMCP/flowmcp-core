@@ -141,7 +141,7 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
             }
 
             const struct = await FlowMCP.fetch( {
-                main, handlerMap, userParams: {}, serverParams: {}, routeName: 'getThing'
+                main, handlerMap, userParams: {}, serverParams: {}, timeout: 5000, routeName: 'getThing'
             } )
 
             expect( struct[ 'status' ] ).toBe( true )
@@ -166,7 +166,7 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
                 }
             }
 
-            const struct = await FlowMCP.fetch( { main, handlerMap, userParams: {}, serverParams: {}, routeName: 'getThing' } )
+            const struct = await FlowMCP.fetch( { main, handlerMap, userParams: {}, serverParams: {}, timeout: 5000, routeName: 'getThing' } )
 
             expect( struct[ 'messages' ] ).toEqual( [ 'X-001: cannot open ~/data/x.db' ] )
             expect( struct[ 'data' ] ).toEqual( { file: '~/data/x.db' } )
@@ -240,7 +240,7 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
 
 
         test( 'fetch keeps INFO and WARNING messages of a successful call', async () => {
-            const struct = await FlowMCP.fetch( { main, handlerMap, userParams: {}, serverParams: {}, routeName: 'getThing' } )
+            const struct = await FlowMCP.fetch( { main, handlerMap, userParams: {}, serverParams: {}, timeout: 5000, routeName: 'getThing' } )
 
             expect( struct[ 'status' ] ).toBe( true )
             expect( struct[ 'messages' ] ).toEqual( expectedMessages )
@@ -249,7 +249,7 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
 
 
         test( 'the prepareServerTool function returns the messages of a successful call', async () => {
-            const { func } = FlowMCP.prepareServerTool( { main, handlerMap, serverParams: {}, routeName: 'getThing' } )
+            const { func } = FlowMCP.prepareServerTool( { main, handlerMap, serverParams: {}, timeout: 5000, routeName: 'getThing' } )
             const { status, messages, data } = await func( {} )
 
             expect( status ).toBe( true )
@@ -258,8 +258,14 @@ describe( 'v4 FlowMCP facade (Memo 152 / PRD-006)', () => {
         } )
 
 
+        test( 'prepareServerTool refuses a missing timeout at once (no default)', () => {
+            expect( () => FlowMCP.prepareServerTool( { main, handlerMap, serverParams: {}, routeName: 'getThing' } ) )
+                .toThrow( "FlowMCP.prepareServerTool: 'timeout' is required (no default)" )
+        } )
+
+
         test( 'formatToolResult puts the data first and the messages second on success', async () => {
-            const { func } = FlowMCP.prepareServerTool( { main, handlerMap, serverParams: {}, routeName: 'getThing' } )
+            const { func } = FlowMCP.prepareServerTool( { main, handlerMap, serverParams: {}, timeout: 5000, routeName: 'getThing' } )
             const { content, isError } = FlowMCP.formatToolResult( await func( {} ) )
 
             expect( isError ).toBe( false )

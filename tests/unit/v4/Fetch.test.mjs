@@ -85,6 +85,7 @@ describe( 'Fetch', () => {
                     handlerMap: {},
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'nonExistent'
                 } )
 
@@ -109,6 +110,7 @@ describe( 'Fetch', () => {
                     handlerMap: { getStatus: { preRequest: null, postRequest: null } },
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -138,6 +140,7 @@ describe( 'Fetch', () => {
                     handlerMap: { getUser: { preRequest: null, postRequest: null } },
                     userParams: { userId: '42' },
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getUser'
                 } )
 
@@ -165,6 +168,7 @@ describe( 'Fetch', () => {
                     handlerMap: { searchUsers: { preRequest: null, postRequest: null } },
                     userParams: { q: 'alice' },
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'searchUsers'
                 } )
 
@@ -192,6 +196,7 @@ describe( 'Fetch', () => {
                     handlerMap: {},
                     userParams: { symbol: 'MU', take_profit: { limit_price: '900' } },
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'placeOrder'
                 } )
 
@@ -219,6 +224,7 @@ describe( 'Fetch', () => {
                     handlerMap: {},
                     userParams: { symbol: 'MU', tags: [ 'a', 'b' ] },
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'placeOrder'
                 } )
 
@@ -245,6 +251,7 @@ describe( 'Fetch', () => {
                     handlerMap: {},
                     userParams: { symbol: 'MU', quantity: 3, reduce_only: true },
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'placeOrder'
                 } )
 
@@ -272,6 +279,7 @@ describe( 'Fetch', () => {
                     handlerMap: {},
                     userParams: { symbol: 'MU' },
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'placeOrder'
                 } )
 
@@ -311,6 +319,7 @@ describe( 'Fetch', () => {
                     handlerMap,
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -337,6 +346,7 @@ describe( 'Fetch', () => {
                     handlerMap: { getStatus: { preRequest: null, postRequest: null } },
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -366,6 +376,7 @@ describe( 'Fetch', () => {
                     handlerMap: { getStatus: { preRequest: null, postRequest: null } },
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -395,6 +406,7 @@ describe( 'Fetch', () => {
                     handlerMap,
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -425,6 +437,7 @@ describe( 'Fetch', () => {
                     handlerMap,
                     userParams: { feedName: 'ETH/USD' },
                     serverParams: { INFURA_API_KEY: 'abc123' },
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -453,6 +466,7 @@ describe( 'Fetch', () => {
                     handlerMap,
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -479,6 +493,7 @@ describe( 'Fetch', () => {
                     handlerMap,
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -514,6 +529,7 @@ describe( 'Fetch', () => {
                     handlerMap,
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -538,6 +554,7 @@ describe( 'Fetch', () => {
                     handlerMap,
                     userParams: {},
                     serverParams: {},
+                    timeout: 5000,
                     routeName: 'getStatus'
                 } )
 
@@ -551,6 +568,82 @@ describe( 'Fetch', () => {
                 } )
 
             expect( hasPreError ).toBe( true )
+        } )
+    } )
+
+
+    describe( 'timeout (required, no default)', () => {
+        const base = { main: minimalMain, userParams: {}, serverParams: {}, routeName: 'getStatus' }
+
+
+        test( 'throws when timeout is missing', async () => {
+            await expect( Fetch.execute( { ...base, handlerMap: {} } ) )
+                .rejects.toThrow( "'timeout' is required (no default)" )
+        } )
+
+
+        test( 'throws when timeout is not a positive whole number', async () => {
+            await expect( Fetch.execute( { ...base, handlerMap: {}, timeout: 0 } ) )
+                .rejects.toThrow( "'timeout' must be a positive whole number" )
+            await expect( Fetch.execute( { ...base, handlerMap: {}, timeout: 1.5 } ) )
+                .rejects.toThrow( "'timeout' must be a positive whole number" )
+            await expect( Fetch.execute( { ...base, handlerMap: {}, timeout: '100' } ) )
+                .rejects.toThrow( "'timeout' must be a positive whole number" )
+        } )
+
+
+        test( 'a standard request receives the abort signal and ends with a timeout message', async () => {
+            let seenSignal = null
+            global.fetch = jest.fn( ( url, options ) => {
+                seenSignal = options[ 'signal' ]
+
+                return new Promise( () => {} )
+            } )
+
+            const startedAt = Date.now()
+            const { struct } = await Fetch.execute( { ...base, handlerMap: {}, timeout: 50 } )
+
+            expect( struct[ 'status' ] ).toBe( false )
+            expect( struct[ 'messages' ] ).toEqual( [ 'Timeout: no answer within 50 ms' ] )
+            expect( seenSignal ).not.toBe( null )
+            expect( seenSignal.aborted ).toBe( true )
+            expect( Date.now() - startedAt ).toBeLessThan( 2000 )
+        } )
+
+
+        test( 'a hanging executeRequest handler ends with a timeout message and sees the aborted signal', async () => {
+            let seenSignal = null
+            const handlerMap = {
+                getStatus: {
+                    executeRequest: async ( { payload } ) => {
+                        seenSignal = payload[ 'signal' ]
+
+                        return new Promise( () => {} )
+                    }
+                }
+            }
+
+            const { struct } = await Fetch.execute( { ...base, handlerMap, timeout: 50 } )
+
+            expect( struct[ 'status' ] ).toBe( false )
+            expect( struct[ 'messages' ] ).toEqual( [ 'Timeout: no answer within 50 ms' ] )
+            expect( seenSignal.aborted ).toBe( true )
+        } )
+
+
+        test( 'an answer within the limit is unchanged and the signal stays open', async () => {
+            let seenSignal = null
+            global.fetch = jest.fn( async ( url, options ) => {
+                seenSignal = options[ 'signal' ]
+
+                return { ok: true, status: 200, json: async () => ( { ok: true } ) }
+            } )
+
+            const { struct } = await Fetch.execute( { ...base, handlerMap: {}, timeout: 5000 } )
+
+            expect( struct[ 'status' ] ).toBe( true )
+            expect( struct[ 'data' ] ).toEqual( { ok: true } )
+            expect( seenSignal.aborted ).toBe( false )
         } )
     } )
 

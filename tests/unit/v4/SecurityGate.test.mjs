@@ -61,6 +61,7 @@ describe( 'v4 security gate — every load path scans before import()', () => {
                 handlerMap,
                 userParams: {},
                 serverParams: {},
+                timeout: 5000,
                 routeName: 'getThing'
             } )
 
