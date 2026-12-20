@@ -1,9 +1,6 @@
-// v4 fixture declaring a top-level `prompts` key (Memo 152 / PRD-010, F-10).
-// Rebuilt from the v2 pipeline-prompts scenario at version 4.0.0. NOTE: under the
-// v4-only schema shape `prompts` is NOT an allowed main key (0/564 real schemas use
-// it; parallels `skills` being main-forbidden), so Pipeline.load rejects this
-// fixture fail-loud. Positive prompt-loading coverage lives at the PromptLoader
-// module level (PromptLoader.test.mjs). Content files reused from ../../prompts.
+// v4 fixture declaring provider prompts in main.prompts (#107). Pipeline.load
+// accepts it; PromptValidator checks and PromptLoader loads the prompt.
+// Content files reused from ../../prompts.
 export const main = {
     namespace: 'testprovider',
     name: 'TestProvider',

@@ -10,6 +10,7 @@ All notable changes to flowmcp-core are documented here. Format follows [Keep a 
 - The write-time backup is never overwritten: `<db>.backup-<NNN>-<UTC time>`, copied with `COPYFILE_EXCL`, instead of one `<db>.bak` replaced on every process start. If the backup cannot be made, the write does not happen (`RES047`). The backup now also runs for writes through a connection opened by `initialize`, not only for transient connections.
 
 ### Fixed
+- `MainValidator` accepts `main.prompts` (#107). Provider prompts live there as the spec describes, and selections reference them as `<namespace>/prompt/<name>`; before, every schema with prompts failed `Pipeline.load` with `VAL003 main.prompts` before `PromptValidator` ran. Unknown main keys still fail with `VAL003`.
 - Stored resource queries (SQLite and DuckDB) fill a parameter the caller left out with the default its query declares (`default(N)` in `z.options`), read through `ZodBuilder` exactly as for tools. Before, the value stayed undefined and SQLite received `LIMIT NULL` ("datatype mismatch"). Given values are untouched; parameters without a declared default stay missing.
 - Answers that leave core through `FlowMCP.fetch` and `FlowMCP.executeResource` show the home directory as `~` (messages, `dataAsString` and strings inside `data`). Tool answers are read by a model; a path such as `/Users/<name>/...` must not carry the user name there, whichever schema or add-on produced it. New `HomeRedaction`; the `errorManager` uses the same rule.
 

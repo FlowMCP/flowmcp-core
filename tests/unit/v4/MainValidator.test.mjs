@@ -166,6 +166,23 @@ describe( 'v4 MainValidator', () => {
         } )
     } )
 
+    describe( 'main.prompts allowed (#107)', () => {
+        it( 'accepts provider prompts without VAL003', () => {
+            const prompts = { about: { name: 'about', version: 'flowmcp-prompt/1.0.0', namespace: 'testprovider', description: 'About', dependsOn: [], references: [], contentFile: './prompts/about.mjs' } }
+            const main = buildValidMain( { prompts } )
+            const { status, messages } = MainValidator.validate( { main } )
+            expect( messages.filter( ( m ) => m.includes( 'main.prompts' ) ) ).toEqual( [] )
+            expect( status ).toBe( true )
+        } )
+
+        it( 'still rejects an unknown main key with VAL003', () => {
+            const main = buildValidMain( { promptz: {} } )
+            const { status, messages } = MainValidator.validate( { main } )
+            expect( status ).toBe( false )
+            expect( messages.some( ( m ) => m.startsWith( 'VAL003' ) && m.includes( 'main.promptz' ) ) ).toBe( true )
+        } )
+    } )
+
     describe( 'VAL100 — meta block optional', () => {
         it( 'accepts tool without meta (meta is optional)', () => {
             const tool = buildTool()

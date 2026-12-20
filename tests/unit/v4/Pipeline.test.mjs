@@ -298,18 +298,19 @@ describe( 'v4 Pipeline', () => {
             expect( result[ 'main' ][ 'resources' ][ 'verifiedContracts' ][ 'source' ] ).toBe( 'sqlite' )
         } )
 
-        // v4-only fail-loud: a top-level `prompts` key is NOT part of the v4 schema
-        // shape (0/564 real schemas use it; parallels `skills` being main-forbidden).
-        // The prompt-loading engine keeps its positive coverage at the PromptLoader
-        // module level (PromptLoader.test.mjs). Here we assert the Pipeline rejects it.
-        it( 'rejects a schema that declares a top-level prompts key', async () => {
+        // Provider prompts live in main.prompts (spec 12-prompt-architecture); selections
+        // reference them as <namespace>/prompt/<name>. MainValidator allows the key,
+        // PromptValidator and PromptLoader check and load its content (#107).
+        it( 'loads a schema that declares provider prompts in main.prompts', async () => {
             const filePath = join( schemasDir, 'v4-with-prompts.mjs' )
 
             const result = await Pipeline
                 .load( { filePath, listsDir: null, allowlist: null } )
 
-            expect( result[ 'status' ] ).toBe( false )
-            expect( result[ 'messages' ].some( ( m ) => m.includes( 'main.prompts' ) ) ).toBe( true )
+            expect( result[ 'status' ] ).toBe( true )
+            expect( result[ 'messages' ] ).toEqual( [] )
+            expect( Object.keys( result[ 'prompts' ] ) ).toEqual( [ 'about' ] )
+            expect( result[ 'prompts' ][ 'about' ][ 'content' ] ).toBeDefined()
         } )
     } )
 

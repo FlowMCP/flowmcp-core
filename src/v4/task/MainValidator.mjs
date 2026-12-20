@@ -18,6 +18,7 @@ const ALLOWED_MAIN_KEYS = [
     'root',
     'tools',
     'resources',
+    'prompts',
     'docs',
     'tags',
     'requiredServerParams',
